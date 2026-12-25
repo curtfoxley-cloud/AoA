@@ -13,6 +13,7 @@ const HOLD_TO_WIN := 300.0    # seconds an army must hold all the key ground to 
 const FRENCH := 0
 const ENEMY := 1
 
+var player := FRENCH          # the side the player leads
 var terrain: BattleTerrain
 var units: Array[Regiment] = []
 var ai: Array = []            # AICommander instances
@@ -39,7 +40,7 @@ func setup(t: BattleTerrain, list: Array[Regiment], rng_seed: int) -> void:
 		start_men[units[i].side] += units[i].men
 	var A := Formations.Arm
 	for arms in [[A.LINE_INFANTRY], [A.ARTILLERY], [A.HEAVY_CAVALRY, A.LIGHT_CAVALRY], [A.LIGHT_INFANTRY]]:
-		groups.append(units.filter(func(r): return r.side == FRENCH and r.arm in arms).map(func(r): return r.id))
+		groups.append(units.filter(func(r): return r.side == player and r.arm in arms).map(func(r): return r.id))
 	held.resize(terrain.keys.size())
 	held.fill(-1)
 	_update_sight()
@@ -1000,13 +1001,14 @@ func to_dict() -> Dictionary:
 	var c := []
 	for a in ai:
 		c.append(a.to_dict())
-	return {"scenario": scenario, "ticks": ticks, "winner": winner, "start_men": start_men.duplicate(), "held": held.duplicate(), "groups": groups.duplicate(true), "all_since": all_since,
+	return {"scenario": scenario, "player": player, "ticks": ticks, "winner": winner, "start_men": start_men.duplicate(), "held": held.duplicate(), "groups": groups.duplicate(true), "all_since": all_since,
 		"rng_seed": rng.seed, "rng_state": rng.state, "touching": _touching.duplicate(), "units": u, "ai": c}
 
 
 static func from_dict(d: Dictionary) -> Battle:
 	var b := Battle.new()
 	b.scenario = d.scenario
+	b.player = d.get("player", FRENCH)
 	b.terrain = Scenarios.terrain(d.scenario)
 	b.ticks = d.ticks
 	b.time = b.ticks * TICK

@@ -1,6 +1,6 @@
 # The eleven playable states
 
-Curt settled this list. The brief names the first eight. Frankfurt, Hesse-Kassel and the Dutch Republic joined later. Only France is playable now. Bavaria, Württemberg and Saxony fight in the campaign as allies of France. See `confederation.md`. The others come in Phase 6.
+Curt settled this list. The brief names the first eight. Frankfurt, Hesse-Kassel and the Dutch Republic joined later. France and Austria are playable now. Bavaria, Württemberg and Saxony fight in the campaign as allies of France. See `confederation.md`. The others come in Phase 6.
 
 France, Prussia, Russia, Sweden, Austria, Saxony, Bavaria, Württemberg, **Frankfurt, Hesse-Kassel, the Dutch Republic**.
 
@@ -42,4 +42,4 @@ How it plays:
 - Loans between states.
 - Ways to win other than conquest.
 
-Austria is in the game now as the enemy. Britain, Spain, the Ottoman Empire and Poland can appear without being playable.
+Britain, Spain, the Ottoman Empire and Poland can appear without being playable.

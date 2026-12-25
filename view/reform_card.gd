@@ -18,8 +18,8 @@ func _draw() -> void:
 	var r: Dictionary = Reforms.LIST[id]
 	var font := get_theme_font("font")
 	var block := c.reform_block(id)
-	var done: bool = id in c.decreed[0]
-	var now: bool = c.decree[0].get("id", "") == id
+	var done: bool = id in c.decreed[c.player]
+	var now: bool = c.decree[c.player].get("id", "") == id
 	var ink := Palette.INK if block == "" or done or now else Palette.INK_SOFT
 	if r.has("arms"):
 		UnitCard.icon_for(self, r.arms[0], Rect2(14, 14, 34, 23), ink)
@@ -61,10 +61,12 @@ static func price(c: Campaign, id: String) -> String:
 static func drilled(c: Campaign, id: String) -> String:
 	if not Reforms.needs_drill(id):
 		return "At work"
-	var has := c.own_armies(0).filter(func(a): return id in a.reforms)
+	var has := c.own_armies(c.player)
+	var all := has.size()
+	has = has.filter(func(a): return id in a.reforms)
 	match has.size():
 		0:
-			return "Ready. No army has drilled it yet"
+			return "Ready. No %s has drilled it yet" % ["army", "corps"][c.player]
 		1:
-			return "Drilled by the %s" % has[0].title
-	return "Drilled by both armies"
+			return "Drilled by %s" % has[0].named()
+	return "Drilled by both armies" if all == 2 else "Drilled by %d of %d corps" % [has.size(), all]

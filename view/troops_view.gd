@@ -112,7 +112,7 @@ func settle() -> void:
 
 
 func seen(r: Regiment) -> bool:
-	return r.on_field() and (r.side == 0 or r.seen or show_all)
+	return r.on_field() and (r.side == battle.player or r.seen or show_all)
 
 
 ## alpha: how far we are between the last tick and the next. dt: battle time passed.

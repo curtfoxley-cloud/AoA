@@ -15,21 +15,29 @@ var foraged := 0              # weeks of food taken from the country
 var away := 0                 # weeks until a broken army returns
 var wins := 0
 var nation := {}              # boons from the head of state
-var deeds: Array = []          # the Emperor's orders carried out. Campaign fills it in.
+var deeds: Array = []          # the orders carried out. Campaign fills it in.
 var number := 0               # place among the armies
 var fight := {}               # its last battle: {week, won}
 const ALLY_MEN := 0.68        # size of a German regiment against a French one
 var reforms: Array = []       # reforms this army has drilled. See Reforms.
 
 
-func raise_austrian(general_id: String, field: String, size: float) -> void:
+## The title inside a sentence: "the Army of Germany", but "Hiller's corps".
+func named() -> String:
+	return title if "'s " in title else "the " + title
+
+
+## colonels: only a corps of the player has named colonels.
+func raise_austrian(general_id: String, field: String, size: float, colonels := false) -> void:
+	house = 1
 	var g: Dictionary = Leaders.AUSTRIANS[general_id]
 	general = {"id": general_id, "name": g.name, "text": g.text, "traits": [[g.trait[0], g.trait[1], g.boons]], "horse_boons": g.get("horse", {})}
 	recruits = 250
 	for u in Scenarios.armies(field):
 		if u.side == 1:
 			_raise(g.names[regiments.size()] if g.has("names") else u.name, u.arm, u.uniform, u.experience)
-			regiments[-1].colonel = {}
+			if not colonels:
+				regiments[-1].colonel = {}
 			regiments[-1].full = int(regiments[-1].full * size)
 			regiments[-1].men = regiments[-1].full
 
@@ -114,7 +122,7 @@ func rough_battle(share: float, won: bool, honor: String) -> Array:
 	return rows
 
 
-const KEEP := ["court", "arrives", "general", "regiments", "recruits", "side", "title", "at", "home", "steps", "tired", "hungry", "foraged", "away", "wins", "nation", "reforms", "raw", "fight"]
+const KEEP := ["house", "court", "arrives", "general", "regiments", "recruits", "side", "title", "at", "home", "steps", "tired", "hungry", "foraged", "away", "wins", "nation", "reforms", "raw", "fight"]
 
 
 func to_dict() -> Dictionary:

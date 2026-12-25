@@ -1,5 +1,7 @@
 # Orders from the Emperor
 
+This page covers Napoleon's orders. The Emperor Francis has twelve of his own. See `austria.md`.
+
 `sim/orders.gd` holds twelve orders on three roads. `Campaign.check_orders()` settles them after each march, battle and week. `view/order_card.gd` draws one order on the tree.
 
 ## The shape of it

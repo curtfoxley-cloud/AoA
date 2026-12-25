@@ -1,6 +1,6 @@
 # The Age of Armies: prototype
 
-France fights Austria in 1809. The computer runs the Austrians. Lead two armies across the campaign map, lead one division through a short war, or fight a single battle. There are three battlefields: the Danube, the Piave in Italy and the Laber in Bavaria. The engagements are invented. The setting is 1809.
+France fights Austria in 1809. Lead either side across the campaign map or in a single battle, or lead one French division through a short war. The computer runs the other side. There are three battlefields: the Danube, the Piave in Italy and the Laber in Bavaria. The engagements are invented. The setting is 1809.
 
 ## Play on Steam Deck
 
@@ -11,20 +11,20 @@ France fights Austria in 1809. The computer runs the Austrians. Lead two armies 
 
 ## The campaign
 
-- You lead two French armies and three German divisions. Five Austrian corps oppose you. One turn is a week.
+- Lead France, and you have two armies and three German divisions. Lead Austria, and you have five corps and the first move. One turn is a week.
 - Point at a town and press A to march there. The panel says what the march means before you press.
 - An army marches one road a week. It can force a second march, but men fall out and the rest are tired.
 - Marching into an enemy army starts a battle. Lead it yourself, or leave it to the general. If you are attacked, you may also fall back.
 - Wagons bring food and recruits along the blue roads. They reach four roads from a depot. An army that stays put can build a new depot.
 - An army without wagons loses men and heart.
 - Events ask you to choose. Every choice shows its price. Your battles and reforms start some of them.
-- **Reforms** change how your regiments fight. A decree costs will and takes weeks. Then each army stays a week in a supplied town to drill it. Austria reforms too, mostly after defeats.
+- **Reforms** change how your regiments fight. A decree costs will and takes weeks. Then each army stays a week in a supplied town to drill it. The other side reforms too.
 - **Ground** decides battles. Signs on the map show heights, mountain valleys and river crossings. The army that holds a town gets that ground in the battle.
 - **History** pages tell what really happened at each town, with words from people of the time.
 - The Emperor sends **orders**. Each one earns a lasting reward and opens the next. Promise a date for more glory, or refuse and pay.
-- **Courts** shows the kings of Bavaria, Württemberg and Saxony. Each king trusts you more or less, and the screen says why. Promise land, set the levy, ask the Emperor to write, or threaten. A king who loses trust holds his division back. If trust stays very low for weeks, he signs with Austria and his division fights you.
+- **Courts** shows the kings of Bavaria, Württemberg and Saxony. Each king trusts you more or less, and the screen says why. Promise land, set the levy, ask the Emperor to write, or threaten. A king who loses trust holds his division back. If trust stays very low for weeks, he signs with Austria and his division fights you. If you lead Austria, you do the opposite: offer land, send silver or speak to the people, until a king signs with you.
 - Each nation fights in its own way. A steady Austrian column throws back horse. French regiments change formation faster, but green ones shake sooner.
-- Break Austria's will to fight before the truce at the end of July. Vienna counts most.
+- As France, break Austria's will to fight before the truce at the end of July. Vienna counts most. As Austria, break France's will, or hold Vienna until the truce.
 
 | On the map | Controller | Keyboard and mouse | Touch |
 |---|---|---|---|
@@ -98,7 +98,7 @@ Built with Godot 4.7.2, standard build. No add-ons.
     godot --headless --export-release "Steam Deck (Linux)"
     godot --headless --export-release "Web" && web/pack.sh
 
-See `docs/architecture.md` for the design decisions, and `docs/campaign.md` for the map, `docs/reforms.md` for reforms and nations, `docs/orders.md` for the Emperor's orders, `docs/ground.md` for the ground, `docs/confederation.md` for the German courts, and `docs/history.md` for the sources of the history pages.
+See `docs/architecture.md` for the design decisions, and `docs/campaign.md` for the map, `docs/reforms.md` for reforms and nations, `docs/orders.md` for the Emperor's orders, `docs/ground.md` for the ground, `docs/confederation.md` for the German courts, `docs/austria.md` for the Austrian campaign, and `docs/history.md` for the sources of the history pages.
 
 ## Credits
 

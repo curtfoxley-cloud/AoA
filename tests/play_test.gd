@@ -139,6 +139,65 @@ func wobbly_tap(p: Vector2) -> void:
 	await finger(at, false)
 
 
+## Austria on the pad: the choice, a march, a battle seen from the north, and a line drawn there.
+func _austria() -> void:
+	SaveGame.clear(SaveGame.CAMPAIGN_PATH)
+	await restart()
+	await tap(JOY_BUTTON_A)
+	await tap(JOY_BUTTON_DPAD_RIGHT)
+	await tap(JOY_BUTTON_A)
+	await tap(JOY_BUTTON_A)
+	ok(m.campaign != null and m.campaign.player == 1 and m.campaign.chief.name == "Archduke Charles", "the pad starts an Austrian campaign")
+	await tap(JOY_BUTTON_A)
+	var c: Campaign = m.campaign
+	ok(m.map.visible and m.map.army().side == 1 and not c.foes_move, "Austria moves first")
+	await tap(JOY_BUTTON_BACK)
+	await tap(JOY_BUTTON_A)
+	ok(m.hud.back_choice == "campaign:orders:au_munich", "the Emperor Francis has an order")
+	await tap(JOY_BUTTON_B)
+	await tap(JOY_BUTTON_B)
+	await axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	await axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	await tap(JOY_BUTTON_A)
+	var will: float = c.will[1]
+	await tap(JOY_BUTTON_A)
+	ok(c.courts.bavaria.offer and c.will[1] < will, "the pad makes Bavaria an offer")
+	m.hud.close_menu()
+	var mine := c.army_at("salzburg")
+	c.army_at("munich").at = "ulm" if c.army_at("ulm") == null else ""
+	c.armies[0].at = "munich"
+	m.map._pick(c.armies.find(mine))
+	m.map.spot = "munich"
+	await tap(JOY_BUTTON_A)
+	ok(not c.pending.is_empty() and m.hud.menu_open(), "A attacks Munich")
+	await create_timer(0.7).timeout
+	await tap(JOY_BUTTON_A)
+	ok(not m.map.visible and m.battle.player == 1 and absf(absf(m.yaw) - PI) < 0.01, "the battle is seen from the Austrian side")
+	ok(m.hud.cards.size() > 5 and m.hud.cards.all(func(x): return x.r.side == 1), "the cards are Austrian regiments")
+	await tap(JOY_BUTTON_RIGHT_SHOULDER)
+	ok(m.selection().size() == 1 and m.selection()[0].side == 1, "RB picks one")
+	var r: Regiment = m.selection()[0]
+	m.focus = r.pos + Vector2(0, 120)
+	await wait()
+	await tap(JOY_BUTTON_A)
+	ok(r.order == Regiment.Order.MOVE and r.order_pos.y > r.pos.y + 60.0, "A marches it south, toward the French")
+	var y: float = m.focus.y
+	await axis(JOY_AXIS_LEFT_Y, -1.0)
+	await wait(6)
+	await axis(JOY_AXIS_LEFT_Y, 0.0)
+	ok(m.focus.y > y, "stick up looks toward the enemy")
+	m.battle.concede(0)
+	await wait(4)
+	ok(m.map.visible and m.hud.menu_open() and mine.at == "munich" and c.owner.munich == 1, "the victory takes Munich")
+	await create_timer(1.5).timeout
+	await tap(JOY_BUTTON_A)
+	m.hud.close_menu()
+	c.laurels.clear()
+	await tap(JOY_BUTTON_Y)
+	ok(c.foes_move and "French" in m.map.advice(), "then the French move")
+	SaveGame.clear(SaveGame.CAMPAIGN_PATH)
+
+
 func _fingers() -> void:
 	m.queue_free()
 	await wait()
@@ -146,7 +205,7 @@ func _fingers() -> void:
 	m = load("res://view/main.tscn").instantiate()
 	root.add_child(m)
 	await wait(5)
-	m._menu_choice("field:danube_1809")
+	m._menu_choice("field:danube_1809:0")
 	m.input_kind = Controls.Kind.TOUCH
 	m.zoom = 260.0
 	await wait()
@@ -306,7 +365,8 @@ func _map() -> void:
 	await restart()
 	await tap(JOY_BUTTON_A)
 	await tap(JOY_BUTTON_A)
-	ok(m.campaign != null and m.campaign.armies[0].general.name == "Saint-Hilaire", "A twice starts a campaign")
+	await tap(JOY_BUTTON_A)
+	ok(m.campaign != null and m.campaign.player == 0 and m.campaign.armies[0].general.name == "Saint-Hilaire", "A three times starts a French campaign")
 	await tap(JOY_BUTTON_A)
 	ok(m.map.visible and not m.hud.menu_open(), "the map is open")
 	var c: Campaign = m.campaign
@@ -571,5 +631,6 @@ func _go() -> void:
 	await _fingers()
 	await _war()
 	await _map()
+	await _austria()
 	print("%d failed" % _failed)
 	quit(1 if _failed else 0)

@@ -114,6 +114,7 @@ No art files came from outside. The campaign map is drawn by `tools/art/map.py` 
 - `view/style.gd` holds the figure settings.
 - `view/region.gd` holds what sets a region apart: light, haze, ground colors, mud, crops and church towers. Trees, plants and house walls are one sheet each for every region.
 - A new region is one entry in `Region.ALL` and one in each of `TREES`, `PLANTS` and `HOUSES` in `tools/art/build.py`.
+- `Campaign.player` and `Battle.player` say which side a person leads. A save without them is French. See `docs/austria.md`.
 - The German courts are in `sim/courts.gd`. Campaigns saved before them load without them. See `docs/confederation.md`.
 - A new single battlefield is one entry in `Scenarios.LIST`, its terrain and its armies. Campaign battlefields come from `sim/ground.gd`. See `docs/ground.md`.
 - Shadows are the figure's own outline laid flat on the ground. A stencil stops them from adding up.

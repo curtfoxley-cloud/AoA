@@ -1,5 +1,6 @@
 class_name Reforms
 extends RefCounted
+## shy: the computer leaves this one alone, because it fits a plan and not a crisis.
 ## Military reforms. Each one changes how regiments fight, and each has a price that lasts.
 ##
 ## A reform goes through two steps:
@@ -79,17 +80,40 @@ const LIST := {
 		"text": "It comes from a captured Austrian drill book.",
 		"power": 1.03, "boons": {"mass": 2.8, "march": 0.97}},
 
+	"third_rank": {"side": 1, "shy": true, "name": "The third rank", "arms": LINE, "will": 3, "weeks": 2,
+		"gain": "Line regiments may fight in skirmish order.", "cost": "They hit 5% less hard hand to hand.",
+		"letter": "A tailor's son from Brno writes: \"The third rank used to hold the second rank's coats. Now we go in front, and nobody holds ours.\"",
+		"text": "The drill book lets the third rank fight in open order. Few colonels have ever tried it.",
+		"power": 1.02, "boons": {"open": 2.0, "steel": 0.95}},
+	"short_trains": {"side": 1, "shy": true, "name": "Shorter wagon trains", "arms": ALL, "will": 3, "weeks": 2,
+		"gain": "All regiments march 5% faster.", "cost": "Without tents, they tire 4% faster.",
+		"letter": "A captain writes: \"My bathtub has gone home to Graz. I think of it as a casualty.\"",
+		"text": "Each corps drags tents, chests and officers' beds behind it. The French sleep under the sky and arrive first.",
+		"power": 1.03, "boons": {"march": 1.05, "wind": 1.04}},
+	"depot_roads": {"side": 1, "shy": true, "name": "Boats on the Danube", "will": 4, "recruits": 100, "weeks": 2,
+		"gain": "Supplies reach five roads from a depot, not four.", "cost": "Each corps gives up 100 recruits as boatmen.",
+		"text": "Flour travels better on water than on wheels. Hire the boatmen, and give them soldiers to help.",
+		"state": {"reach": 1}},
+	"stud_farms": {"side": 1, "shy": true, "name": "Horses from Hungary", "arms": HORSE, "will": 2, "recruits": 100, "weeks": 2,
+		"gain": "Horse regiments tire 20% more slowly.", "cost": "Each corps gives up 100 recruits.",
+		"letter": "A chevauleger writes: \"The new horse understands only Hungarian. So do I, when I fall off.\"",
+		"text": "The best horses in Europe graze in Hungary. Buy them before somebody else does.",
+		"power": 1.04, "boons": {"wind": 0.80}},
+
 	"backplates": {"side": 1, "name": "Backplates", "arms": HEAVY, "will": 2, "weeks": 2,
 		"gain": "Heavy horse hits 12% harder.", "cost": "It moves 4% slower.",
 		"text": "Austrian cuirassiers wear iron only in front. In a long fight that costs them dearly.",
+		"letter": "A cuirassier writes: \"They have given us iron for our backs. I asked if that is a compliment.\"",
 		"power": 1.05, "boons": {"steel": 1.12, "march": 0.96}},
 	"live_fire": {"side": 1, "name": "Target practice", "arms": FOOT, "will": 3, "weeks": 2,
 		"gain": "The foot shoots 7% better.", "cost": "It costs powder and will.",
 		"text": "The drill book of 1807 says each man must hit the target to stay in the ranks. Now they mean it.",
+		"letter": "A Bohemian writes: \"I hit the target nine times. The tenth time I hit the target of the man beside me. He thanked me.\"",
 		"power": 1.04, "boons": {"aim": 1.07}},
 	"massed_guns": {"side": 1, "name": "Guns under one hand", "arms": GUNS, "will": 3, "weeks": 2,
 		"gain": "Batteries fire 10% faster.", "cost": "They move 10% slower.",
 		"text": "Since 1808 the guns stand in batteries. Now one officer directs them all.",
+		"letter": "A gunner writes: \"Twelve guns spoke at once today. My ears still ring, and so do theirs.\"",
 		"power": 1.05, "boons": {"load": 1.10, "march": 0.90}},
 	"militia": {"side": 1, "name": "Militia in the line", "will": 2, "weeks": 1,
 		"gain": "Austria gets 15% more recruits.", "cost": "They arrive raw.",
@@ -98,6 +122,7 @@ const LIST := {
 	"young_officers": {"side": 1, "name": "Younger officers", "arms": ALL, "will": 4, "weeks": 2,
 		"gain": "Losses shake regiments 5% less.", "cost": "The court does not like it.",
 		"text": "Old colonels go home with a pension. The Emperor asks if the new men are patriots for him.",
+		"letter": "An ensign writes: \"Our new colonel is 34. The old one has left us his wig.\"",
 		"power": 1.03, "boons": {"nerve": 0.95}},
 }
 

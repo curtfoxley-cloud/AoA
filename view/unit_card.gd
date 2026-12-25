@@ -1,6 +1,6 @@
 class_name UnitCard
 extends Button
-## One French regiment on the bottom bar.
+## One regiment of the player on the bottom bar.
 
 var r: Regiment
 var chosen := false
@@ -31,7 +31,7 @@ func _draw() -> void:
 	elif r.state == Regiment.State.WAVERING:
 		bg = bg.lerp(Palette.WARN, 0.4)
 	draw_rect(Rect2(Vector2.ZERO, size), bg)
-	draw_rect(Rect2(0, 0, size.x, 5), Palette.FRANCE)
+	draw_rect(Rect2(0, 0, size.x, 5), Palette.side(r.side))
 	if chosen:
 		draw_rect(Rect2(Vector2(1.5, 1.5), size - Vector2(3, 3)), Palette.INK, false, 3.0)
 	icon_for(self, r.arm, Rect2(8, 12, 32, 22), Palette.INK)

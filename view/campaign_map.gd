@@ -25,7 +25,7 @@ var spot := "augsburg"         # town under the pointer
 var _paper: TextureRect
 var _press: SubViewport        # colors the map when a town changes hands
 var _wash: ShaderMaterial
-var _lines := {}               # where French wagons reach
+var _lines := {}               # where the player's wagons reach
 var _bar: HBoxContainer
 var _desk: VBoxContainer
 var _b := {}
@@ -100,7 +100,7 @@ func open(campaign: Campaign) -> void:
 	_walk.clear()
 	_note = {}
 	_wait = 0.0
-	if chosen < 0 or chosen >= c.armies.size() or c.armies[chosen].side != 0 or c.armies[chosen].at == "" or c.armies[chosen].steps > 1:
+	if chosen < 0 or chosen >= c.armies.size() or c.armies[chosen].side != c.player or c.armies[chosen].at == "" or c.armies[chosen].steps > 1:
 		_next_army()
 	if chosen >= 0 and c.armies[chosen].at != "":
 		spot = c.armies[chosen].at
@@ -116,7 +116,7 @@ func _color() -> void:
 		o.append(-1.0)
 	_wash.set_shader_parameter("owner", o)
 	_press.render_target_update_mode = SubViewport.UPDATE_ONCE
-	_lines = c.wagons(0)
+	_lines = c.wagons(c.player)
 
 
 # --- Places -----------------------------------------------------------------
@@ -166,14 +166,14 @@ func act(t: String) -> void:
 	if hud.menu_open():
 		return
 	if busy():
-		_answer("Wait. The Austrians are moving", place(spot))
+		_answer("Wait. The %s are moving" % Campaign.MEN[1 - c.player], place(spot))
 		return
 	if t == "":
 		_answer("Pick a town", get_local_mouse_position())
 		return
 	spot = t
 	var there := c.army_at(t)
-	if there and there.side == 0:
+	if there and there.side == c.player:
 		_pick(c.armies.find(there))
 		return
 	if army() == null:
@@ -193,7 +193,7 @@ func act(t: String) -> void:
 		wants.emit("save")
 		wants.emit("fight")
 		return
-	_say(("Forced march to %s" if how == 2 else "%s taken" if was == 1 else "March to %s") % Campaign.TOWNS[t].name, t, true)
+	_say(("Forced march to %s" if how == 2 else "%s taken" if was != c.player else "March to %s") % Campaign.TOWNS[t].name, t, true)
 	_after()
 
 
@@ -225,7 +225,7 @@ func _pick(i: int) -> void:
 
 ## The next army that can still do something, or simply the next one.
 func _next_army(step := 1) -> void:
-	var mine := range(c.armies.size()).filter(func(i): return c.armies[i].side == 0 and c.armies[i].at != "")
+	var mine := range(c.armies.size()).filter(func(i): return c.armies[i].side == c.player and c.armies[i].at != "")
 	if mine.is_empty():
 		chosen = -1
 		return
@@ -264,7 +264,7 @@ func press(id: String) -> void:
 func _why_no_depot(a: CampaignArmy) -> String:
 	if a == null or a.at == "":
 		return "Pick an army first"
-	if a.at in c.depots[0]:
+	if a.at in c.depots[c.player]:
 		return "%s already has a depot" % Campaign.TOWNS[a.at].name
 	return "A depot takes a whole week. This army has marched" if a.steps > 0 else "Wagons cannot reach this town"
 
@@ -307,14 +307,14 @@ func hear(e: InputEvent) -> void:
 			if hud.menu_open():
 				return
 			if busy():
-				_answer("Wait. The Austrians are moving", e.position)
+				_answer("Wait. The %s are moving" % Campaign.MEN[1 - c.player], e.position)
 				return
 			if t == "":
 				_answer("Tap a town" if army() else "Tap one of your armies", e.position)
 				return
 			# The first tap shows the plan. A second tap on the same town carries it out.
 			var there := c.army_at(t)
-			if t == spot or (there and there.side == 0) or army() == null or c.can_march(army(), t) == 0:
+			if t == spot or (there and there.side == c.player) or army() == null or c.can_march(army(), t) == 0:
 				act(t)
 			else:
 				spot = t
@@ -436,7 +436,7 @@ func _foe_step() -> void:
 				spot = c.armies[chosen].at
 		return
 	_walk[s.army] = [s.from, s.to, 0.0]
-	_ring = {"town": s.to, "born": Time.get_ticks_msec(), "col": Palette.AUSTRIA}
+	_ring = {"town": s.to, "born": Time.get_ticks_msec(), "col": Palette.side(1 - c.player)}
 	main.sound.play("tap")
 	_wait = STEP_PAUSE
 	if s.did == "battle":
@@ -472,8 +472,8 @@ func _buttons() -> void:
 	_b.depot.text = hud._label("add", "Build depot")
 	_b.reforms.visible = free
 	_b.reforms.text = hud._label("plays", "Reforms")
-	# Paris waits for a decision, and there is will to spare.
-	var idle: bool = free and c.decree[0].is_empty() and c.will[0] > 40.0 and Reforms.of(0).any(func(id): return c.reform_block(id) == "")
+	# The ministry waits for a decision, and there is will to spare.
+	var idle: bool = free and c.decree[c.player].is_empty() and c.will[c.player] > 40.0 and Reforms.of(c.player).any(func(id): return c.reform_block(id) == "")
 	_b.reforms.modulate = Color(1.2, 1.13, 0.9) if idle else Color.WHITE
 	_b.courts.visible = free and not c.courts.is_empty()
 	_b.courts.text = hud._label("fast", "Courts")
@@ -488,9 +488,9 @@ func _buttons() -> void:
 	_b.orders.modulate = Color(1.2, 1.13, 0.9) if asked else Color.WHITE
 	_desk.position.y = 10.0 if size.x > size.y else 76.0
 	_b.week.visible = true
-	_b.week.text = hud._label("pause", "End week") if free else "The Austrians are moving"
+	_b.week.text = hud._label("pause", "End week") if free else "The %s are moving" % Campaign.MEN[1 - c.player]
 	# When no army has a march left, the week waits for this button.
-	var done := free and c.side_armies(0).all(func(x): return x.at == "" or x.steps > 0)
+	var done := free and c.side_armies(c.player).all(func(x): return x.at == "" or x.steps > 0)
 	_b.week.modulate = Color.WHITE.lerp(Color(1.4, 1.3, 0.95), 0.5 + 0.5 * sin(_clock * 6.0)) if done else Color.WHITE
 	_b.menu.text = hud._label("menu", "Menu")
 
@@ -644,7 +644,7 @@ func _figures(i: int, k: float) -> void:
 	var a: CampaignArmy = c.armies[i]
 	var p := _stand(i) - Vector2(0, 7)
 	k = maxf(0.85, k)
-	var spent: bool = a.side == 0 and a.steps > 1 and not c.foes_move
+	var spent: bool = a.side == c.player and a.steps > 1 and not c.foes_move
 	var tone := Color(0.72, 0.70, 0.66) if spent else Color(1.3, 1.27, 1.2)
 	var coat: String = a.regiments[0].uniform
 	if not _sheets.has(coat):
@@ -686,7 +686,7 @@ func _figures(i: int, k: float) -> void:
 	var bar := Rect2(p + Vector2(-26, 5) * k, Vector2(52, 6) * k)
 	draw_rect(bar, Palette.INK)
 	draw_rect(Rect2(bar.position + Vector2.ONE, Vector2((bar.size.x - 2.0) * minf(1.0, a.strength()), bar.size.y - 2.0)), Palette.side(a.side).lightened(0.15))
-	if a.hungry > 0 and a.side == 0:
+	if a.hungry > 0 and a.side == c.player:
 		_badge(p + Vector2(-32, -40) * k, "!", Palette.BAD)
 
 
@@ -803,13 +803,13 @@ func _panel() -> void:
 	lines.append(["%s. Worth %d%s." % [["French", "Austrian"][c.owner[spot]], t.worth, ", with a depot" if spot in c.depots[c.owner[spot]] else ""], 18, Palette.INK_SOFT])
 	if there:
 		lines.append([there.title, 21, Palette.side(there.side).darkened(0.25)])
-		if there.side == 0:
+		if there.side == c.player:
 			lines.append(["General %s" % there.general.name, 18, Palette.INK_SOFT])
 		lines.append(["%d men, %s" % [there.men(), CampRow.grade(_grade(there)).to_lower()], 18, Palette.INK])
 		if there.court != "":
 			var mood := Courts.stance(c, there.court)
 			lines.append([["Loyal to France", "Uneasy. It stays on friendly ground.", "Holding back. It will not march.", "Gone over to Austria"][mood], 18, CourtCard.color(mood)])
-		if there.side == 0:
+		if there.side == c.player:
 			lines.append(["Supplied" if c.fed(there) else "No supplies. Men will fall out.", 18, Palette.GOOD if c.fed(there) else Palette.BAD])
 			if there.tired > 0:
 				lines.append(["Tired from a forced march", 18, Palette.WARN])
@@ -823,7 +823,7 @@ func _panel() -> void:
 				lines.append(["Done for this week", 18, Palette.INK_SOFT])
 		elif there.hungry > 0:
 			lines.append(["Short of food", 18, Palette.GOOD])
-	if there and there.side == 1 and not there.reforms.is_empty():
+	if there and there.side != c.player and not there.reforms.is_empty():
 		lines.append(["Reforms: " + ", ".join(there.reforms.map(func(id): return Reforms.LIST[id].name)), 17, Palette.INK_SOFT])
 	if a and a.at != "" and spot != a.at and not busy():
 		var how := c.can_march(a, spot)
@@ -844,12 +844,12 @@ func _panel() -> void:
 				if c.ways_out(there, a.at).is_empty():
 					lines.append(["They have no way out", 18, Palette.GOOD])
 			else:
-				lines.append(["March here" if c.owner[spot] == 0 else "Take this town", 20, Palette.FRANCE])
+				lines.append(["March here" if c.owner[spot] == c.player else "Take this town", 20, Palette.FRANCE])
 				_threats(lines, a, spot)
-			var ok: bool = fed.has(spot) or (c.owner[spot] == 1 and fed.has(a.at) and fed[a.at][0] < c.reach(0))
+			var ok: bool = fed.has(spot) or (c.owner[spot] != c.player and fed.has(a.at) and fed[a.at][0] < c.reach(c.player))
 			lines.append(["Wagons can follow" if ok else "No wagons can reach it", 18, Palette.GOOD if ok else Palette.BAD])
 			if how == 2:
-				lines.append(["Forced march: %d men in 100 fall out" % roundi(c.stragglers(0) * 100.0), 18, Palette.WARN])
+				lines.append(["Forced march: %d men in 100 fall out" % roundi(c.stragglers(c.player) * 100.0), 18, Palette.WARN])
 	if a and a.at == spot and there == a:
 		_threats(lines, a, spot)
 	elif a == null or c.can_march(a, spot) == 0:
@@ -879,7 +879,7 @@ func _threats(lines: Array, a: CampaignArmy, t: String) -> void:
 	var any := false
 	for n in Campaign.neighbors(t):
 		var e := c.army_at(n)
-		if e == null or e.side == 0:
+		if e == null or e.side == c.player:
 			continue
 		any = true
 		var hold := Ground.at(t, n)
@@ -902,12 +902,12 @@ func _tall() -> bool:
 ## What to do now, in one or two short lines. It is always on the screen.
 func advice() -> String:
 	if c.foes_move:
-		return "The Austrians are moving. Wait for your turn."
+		return "The %s are moving. Wait for your turn." % Campaign.MEN[1 - c.player]
 	var kind: int = main.input_kind
 	var touch := kind == Controls.Kind.TOUCH
 	var mouse := kind == Controls.Kind.KEYS
 	var a := army()
-	var free := c.side_armies(0).filter(func(x): return x.at != "" and x.steps == 0 and Courts.stance(c, x.court) < 2 if x.court != "" else x.at != "" and x.steps == 0)
+	var free := c.side_armies(c.player).filter(func(x): return x.at != "" and x.steps == 0 and (Courts.stance(c, x.court) < 2 or x.side == 1) if x.court != "" else x.at != "" and x.steps == 0)
 	var end := "press End week." if touch else "press %s to end the week." % Controls.prompt("pause", kind)
 	if free.is_empty() and (a == null or c.can_march(a, spot) == 0):
 		return "Your armies have marched. Now " + end

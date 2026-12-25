@@ -71,7 +71,7 @@ func _draw() -> void:
 	# Men with the colors, planned recruits, and empty places.
 	draw_rect(Rect2(BAR_X, 13, BAR_W, 16), Color(Palette.INK, 0.2))
 	var k: float = BAR_W / r.full
-	draw_rect(Rect2(BAR_X, 13, r.men * k, 16), Palette.FRANCE)
+	draw_rect(Rect2(BAR_X, 13, r.men * k, 16), Palette.side(war.house))
 	draw_rect(Rect2(BAR_X + r.men * k, 13, r.draft * k, 16), Palette.GOOD)
 	draw_rect(Rect2(BAR_X, 13, BAR_W, 16), Palette.INK, false, 1.5)
 	_say(BAR_X + BAR_W + 10, "%d%s" % [r.men, " +%d" % r.draft if r.draft > 0 else ""], 19, Palette.BAD if r.men + r.draft < r.full * Division.LEAST else Palette.INK)

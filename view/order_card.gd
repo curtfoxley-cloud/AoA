@@ -1,6 +1,6 @@
 class_name OrderCard
 extends Button
-## One order from the Emperor on the tree: the goal, the reward, and where it stands.
+## One order from the Emperor, Napoleon or Francis, on the tree: the goal, the reward, and where it stands.
 
 var id := ""
 var c: Campaign
