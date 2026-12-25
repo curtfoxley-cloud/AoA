@@ -118,6 +118,49 @@ const LIST := {
 		"text": "Your brother is landgrave of Hesse-Kassel, and also king of Sweden. He has not been home for years. He writes that Swedish winters are dear, and that he has heard about the subsidies.",
 		"choices": [["Send him 25,000 thalers", "He thanks you, and the estates see a loyal brother.", {"gold": -25, "will": 6}],
 			["Send him a picture of the garden", "The estates laugh. Then they wonder.", {"will": -2}]]},
+	# For the bankers of Frankfurt. See Banker.
+	"ff_billets": {"war": "1747", "side": 1, "lead": "ff", "title": "Beds for two thousand", "chance": 0.7,
+		"text": "A French commissary has counted the beds in Frankfurt. He says it was idle curiosity. He has the number written on his cuff.",
+		"choices": [["Pay him to forget the number", "It costs 25,000 gulden.", {"gold": -25, "will": 3}],
+			["Close the gates and man the walls", "Versailles trusts you less. The citizens stand a little taller.", {"will": 5, "bank": {"trust": {"fo": -14}}}],
+			["Let him have two hundred beds", "Versailles is pleased. The other three hear about it by supper.", {"will": -6, "bank": {"trust": {"fo": 12, "gb": -5, "nl": -5, "ao": -5}}}]]},
+	"ff_emperor": {"war": "1747", "side": 1, "lead": "ff", "title": "The Emperor remembers you", "chance": 0.65,
+		"text": "Emperor Francis was crowned in your church two years ago. He writes that a free city enjoys his protection. On the next page he writes what the protection costs.",
+		"choices": [["Pay", "It costs 30,000 gulden. The city's liberty is worth something again.", {"gold": -30, "will": 9, "bank": {"trust": {"ao": 10}}}],
+			["Send him the bill for the coronation", "It was never paid in full. Vienna trusts you less.", {"gold": 10, "bank": {"trust": {"ao": -14}}}]]},
+	"ff_guilds": {"war": "1747", "side": 1, "lead": "ff", "title": "The guilds want to see the books", "chance": 0.7,
+		"text": "Butchers, bakers and coopers stand in the town hall with their hats on. They have heard that the city lends money to both sides. They ask which side is the good one.",
+		"choices": [["Show them the books", "They understand very little, and go home proud.", {"will": 5, "gold": -5}],
+			["Show them the door", "The council saves its dignity and loses some friends.", {"will": -5}]]},
+	"ff_letter": {"war": "1747", "side": 1, "lead": "ff", "title": "A letter with the wrong seal", "chance": 0.7,
+		"text": "A courier brings news of a great battle, one day before anyone else has it. If it is true, you can sell and buy before the market opens. The seal on the letter is a little too new.",
+		"choices": [["Act on it", "It may earn 45,000 gulden, or cost 35,000.", {"odds": [0.5, {"gold": 45}, {"gold": -35}]}],
+			["Read it aloud at the exchange", "Nobody gains, and everybody remembers that you were honest.", {"bank": {"trust": {"gb": 6, "nl": 6, "ao": 6, "fo": 6}}}]]},
+	"ff_diamonds": {"war": "1747", "side": 1, "lead": "ff", "title": "A box of diamonds", "chance": 0.6,
+		"text": "A lady from Versailles puts a box on the counter. The diamonds belong to her husband, a general, who does not know that they are traveling. She needs 30,000 gulden and no questions.",
+		"choices": [["Lend her the money", "She may come back and pay 55,000. If not, the diamonds turn out to be worth 20,000.", {"gold": -30, "odds": [0.6, {"gold": 55}, {"gold": 20}]}],
+			["Escort her to the coach", "She thanks you with one look. It is not a good look.", {}]]},
+	"ff_smiths": {"war": "1747", "side": 1, "lead": "ff", "title": "Who sold the muskets?", "chance": 0.6,
+		"text": "Six hundred muskets have left the city as church bells. The bells were bound for Marshal Saxe. London has a list of the numbers.",
+		"choices": [["Fine the gunsmiths", "The city gains 12,000 gulden. The guilds grumble.", {"gold": 12, "will": -3, "bank": {"trust": {"gb": 5}}}],
+			["Sell six hundred to the allies, too", "The city gains 25,000 gulden. Everyone is angry in the same measure.", {"gold": 25, "bank": {"trust": {"gb": -5, "nl": -5, "fo": -5}}}],
+			["Praise the bells", "Versailles is grateful. London is not.", {"bank": {"trust": {"fo": 10, "gb": -10}}}]]},
+	"ff_peace": {"war": "1747", "side": 1, "lead": "ff", "title": "Two envoys and one inn", "chance": 0.6,
+		"text": "An Englishman and a Frenchman have taken rooms in the same inn, by accident. Each asks you, by accident, whether the other might want to talk.",
+		"choices": [["Give them a quiet room and good wine", "Both sides lose some of their anger. The city gains liberty.", {"gold": -8, "will": 6, "bank": {"allies": -3, "france": -3}}],
+			["Sell each one what the other said", "The city gains 30,000 gulden. Both find out in the end.", {"gold": 30, "will": -5, "bank": {"trust": {"gb": -8, "fo": -8}}}]]},
+	"ff_cross": {"war": "1747", "side": 1, "lead": "ff", "title": "They held the wagons", "chance": 0.9, "hot": true, "names": "regiment",
+		"text": "The %s stood by the wagons today and did not move. They are clerks and coopers. Tonight they talk like grenadiers.",
+		"choices": [["Give them a flag with the eagle", "They fight a little harder from now on.", {"reg": {"marks": {"steel": 1.06, "nerve": 0.94}}}],
+			["Give them a dinner in the town hall", "It costs 5,000 gulden. The whole city eats with them.", {"gold": -5, "will": 6}]]},
+	"ff_robbed": {"war": "1747", "side": 1, "lead": "ff", "title": "One wagon came back", "chance": 0.75, "hot": true,
+		"text": "The raiders kept the silver and sent back one wagon. It holds the empty chests, neatly stacked, and a receipt.",
+		"choices": [["Pay a spy to find the camp", "It costs 10,000 gulden. He may bring back 40,000.", {"gold": -10, "odds": [0.55, {"gold": 40}, {}]}],
+			["Frame the receipt", "The city laughs, and stands together.", {"will": 4}]]},
+	"ff_harvest": {"war": "1747", "side": 1, "lead": "ff", "title": "Bread is dear", "chance": 0.7,
+		"text": "Four armies are eating the harvest of the Rhine. In Frankfurt a loaf costs twice what it cost in May. There are always people at the baker's door now, and they are not all buying.",
+		"choices": [["Open the city's granary", "It costs 20,000 gulden. The people do not forget it.", {"gold": -20, "will": 8}],
+			["Let the price find its level", "It does. So do the stones.", {"will": -6}]]},
 	"peace_talks": {"war": "1747", "side": 1, "title": "A quiet word from Versailles", "chance": 0.9, "hot": true,
 		"text": "King Louis says that he makes war as a king and will make peace as one, not as a merchant. His minister adds that the king is tired of paying for it.",
 		"choices": [["Accept the peace", "The war ends now, and you have won it.", {"peace": true}],
@@ -156,6 +199,24 @@ static func can(c: Campaign, id: String) -> int:
 			return _first(c, func(a): return a.hungry > 0)
 		"hk_cross":
 			return _first(c, func(a): return CampaignEvents._fresh(c, a, true) and CampaignEvents._regiment(a, "cross") != "")
+		"ff_billets":
+			return lead if c.week >= 3 and Banker.ahead(c) > 8.0 else -1
+		"ff_emperor":
+			return lead if c.week >= 2 else -1
+		"ff_guilds":
+			return lead if c.week >= 4 and not c.bank.loans.is_empty() else -1
+		"ff_letter", "ff_smiths":
+			return lead if c.week >= 5 and c.bank.gold >= 35 else -1
+		"ff_diamonds":
+			return lead if c.week >= 6 and c.bank.gold >= 30 else -1
+		"ff_peace":
+			return lead if c.week >= 8 and absf(Banker.ahead(c)) < Banker.AHEAD else -1
+		"ff_cross":
+			return _first(c, func(a): return CampaignEvents._fresh(c, a, true) and CampaignEvents._regiment(a, "cross") != "")
+		"ff_robbed":
+			return lead if c.bank.lost > 0 else -1
+		"ff_harvest":
+			return lead if c.week >= 12 else -1
 		"orange":
 			return lead if c.week >= 1 else -1
 		"flood":

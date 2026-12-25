@@ -81,6 +81,19 @@ func raise_kassel() -> void:
 		regiments[-1].house = 3
 
 
+## The small corps of the city of Frankfurt, from Banker.
+func raise_frankfurt() -> void:
+	var g := Banker.CORPS
+	house = 3
+	state = "ff"
+	general = {"id": "holzhausen", "name": g.name, "text": g.text, "traits": [[g.trait[0], g.trait[1], g.boons]], "horse_boons": {}}
+	recruits = 60
+	for m in g.men:
+		_raise(m[0], m[1], m[2], m[3])
+		regiments[-1].full = int(regiments[-1].full * Banker.SIZE)
+		regiments[-1].men = regiments[-1].full
+
+
 ## A division of the Confederation: the arms of a French one, with fewer men in each regiment.
 func raise_ally(court_id: String) -> void:
 	court = court_id

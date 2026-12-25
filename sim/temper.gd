@@ -78,6 +78,8 @@ const CRIES := {
 		"arms": [0, 1], "boons": {"steel": 1.35, "march": 1.12, "aim": 0.75, "nerve": 0.85}, "tire": 0.12, "after": {}},
 	"nl": {"name": "By platoons, fire!", "seconds": 35.0, "text": "A rolling fire along the whole line. Then the muskets are hot and slow.",
 		"arms": [0, 1], "boons": {"load": 1.45, "aim": 1.05}, "tire": 0.0, "after": {"load": 0.85}},
+	"ff": {"name": "Around the wagons!", "seconds": 45.0, "text": "Losses shake the foot and guns less, and they shoot a little better. Nobody moves fast.",
+		"arms": [0, 1, 4], "boons": {"nerve": 0.68, "aim": 1.10, "march": 0.70}, "tire": 0.0, "after": {}},
 	"hk": {"name": "Quick fire!", "seconds": 30.0, "text": "Four shots a minute, as long as the arms hold out.",
 		"arms": [0, 1], "boons": {"load": 1.65}, "tire": 0.10, "after": {"load": 0.90}},
 	"gb": {"name": "Wait for it!", "seconds": 40.0, "text": "The line stands still under fire, and shoots very well.",

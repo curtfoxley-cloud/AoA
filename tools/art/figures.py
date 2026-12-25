@@ -71,6 +71,11 @@ KIT['hk_line'] = dict(KIT['nl_line'], coat='34466f', face='c9a03c', lapel='c9a03
 KIT['hk_heavy'] = dict(KIT['nl_heavy'], coat='6f93c4', face='c9574a', lapel='c9574a', tail='c9574a', epaul='6f93c4', plume='f2eddd', cloth='6f93c4')
 KIT['hk_light'] = dict(KIT['hk_line'], coat='46614a', face='b5453c', lapel='46614a', tail='b5453c', epaul='46614a', legs='b98f5a', hat='tricorne', trim='d9ac45', plume='4f9a4a')
 KIT['hk_gun'] = dict(KIT['hk_line'], coat='34466f', face='b5453c', lapel='b5453c', epaul='34466f', hat='tricorne', pack=False)
+# Frankfurt: our own guess, in the red and white of the city's arms.
+KIT['ff_line'] = dict(KIT['nl_line'], coat='8a4038', face='efe6d2', lapel='efe6d2', tail='efe6d2', epaul='8a4038', legs='4a4744', gaiter=BLACK, trim='f2eddd', plume='f2eddd')
+KIT['ff_light'] = dict(KIT['hk_light'], coat='5a6148', lapel='5a6148', epaul='5a6148', face='8a4038', tail='8a4038', legs='6b5a44', plume='f2eddd')
+KIT['ff_heavy'] = dict(KIT['nl_heavy'], coat='8a4038', face='efe6d2', lapel='8a4038', tail='efe6d2', epaul='8a4038', trim='f2eddd', plume='f2eddd', cloth='efe6d2', edge='8a4038')
+KIT['ff_gun'] = dict(KIT['ff_line'], coat='4e5158', face='8a4038', lapel='4e5158', epaul='4e5158', legs='4e5158', pack=False)
 KIT['gb_line'] = dict(KIT['fo_line'], coat='b03a32', face='d9b246', lapel='d9b246', legs='b03a32', gaiter=LONG, tail='d9b246', epaul='b03a32', trim='f2eddd', plume='2b2a30')
 KIT['gb_light'] = dict(KIT['gb_line'], lapel='b03a32', legs='41583f', gaiter='b98a7a', tail='41583f', hat='bonnet', plume='2b2a30')
 KIT['gb_gun'] = dict(KIT['gb_line'], coat='34486f', face='c23b34', lapel='c23b34', legs='34486f', tail='c23b34', epaul='34486f', pack=False)

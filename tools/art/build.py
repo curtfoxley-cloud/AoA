@@ -162,6 +162,14 @@ def flag_design(side):
         a[:] = rgb('6f93c4'); u, v = x - c, y - c; r = np.hypot(u, v); th = np.arctan2(v, u)
         a[r < 9 + 4 * np.cos(th * 8)] = rgb('f4efe0'); s = r < 6; a[s] = rgb('c23b34'); a[s & (y % 3 == 0)] = rgb('f4efe0')
         e = np.minimum(np.minimum(x, y), np.minimum(n - 1 - x, n - 1 - y)); a[e < 2] = rgb('d9b246')
+    elif side == 'ff':               # red, with the crowned white eagle of the city
+        a[:] = rgb('a83a32'); e = np.minimum(np.minimum(x, y), np.minimum(n - 1 - x, n - 1 - y)); a[e < 2] = rgb('f4efe0')
+        bird = [".......cc.........", "......####........", ".....cc###........", "#.....####......#.", "##.....###.....##.", "###....###....###.", "####..#####..####.", "#################.", ".###############..",
+                "..#.#########.#...", "....#########.....", ".....#######......", "...#..#####..#....", "...####.#.####....", "......#####.......", ".....#.###.#......", "....#..#.#..#....."]
+        for j, row in enumerate(bird):
+            for i, ch in enumerate(row):
+                if ch == '#': a[6 + j, 7 + i] = rgb('f4efe0')
+                if ch == 'c': a[6 + j, 7 + i] = rgb('d9b246')
     elif side == 'gb':               # the crosses of England and Scotland, as before 1801
         a[:] = rgb('34486f'); a[(np.abs(x - y) < 2.6) | (np.abs(x + y - n + 1) < 2.6)] = rgb('f4efe0')
         a[(np.abs(x - c) < 5) | (np.abs(y - c) < 5)] = rgb('f4efe0'); a[(np.abs(x - c) < 3) | (np.abs(y - c) < 3)] = rgb('b03a32')
@@ -195,7 +203,7 @@ def trees(region):
 
 def flags():
     out = []
-    for side in ('fr', 'au', 'ba', 'wu', 'sa', 'fo', 'nl', 'hk', 'gb', 'ao'):
+    for side in ('fr', 'au', 'ba', 'wu', 'sa', 'fo', 'nl', 'hk', 'gb', 'ao', 'ff'):
         big = Image.fromarray(flag_design(side).astype(np.uint8)).resize((240, 240), 0).filter(ImageFilter.ModeFilter(9)).filter(ImageFilter.GaussianBlur(1.2))
         d = np.array(big).astype(float); row = []
         d = d * .8 + np.array([246, 236, 209]) * .2

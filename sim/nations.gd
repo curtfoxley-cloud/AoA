@@ -32,10 +32,12 @@ const CHARACTER := [
 		"foot": {"form": 1.12, "column": 0.88, "load": 1.10}, "horse": {"steel": 1.06}, "raw_nerve": 1.0},
 	{"name": "Austria in 1747", "war": "1747", "text": "Vienna's foot is steady and slow. Its Croats and hussars fight a small war of their own.",
 		"foot": {"form": 1.16, "column": 0.88, "nerve": 0.96, "loose": 1.06}, "raw_nerve": 1.0},
+	{"name": "Frankfurt", "war": "1747", "text": "The city's battalions know their own walls and each other. They shoot well at a mark, and they have not seen a battle.",
+		"foot": {"form": 1.12, "column": 0.88, "aim": 1.05, "nerve": 1.04}, "raw_nerve": 1.08},
 ]
-const GUNS := ["fr", "au", "ba", "wu", "sa", "fr", "au", "ba", "au", "au"]     # whose cannon a state shows. Several states share one.
-const TEAMS := {"ao": "nl", "gb": "nl", "hk": "nl"}     # and whose gun teams
-const COATS := ["fr", "au", "ba", "wu", "sa", "fo", "nl", "hk", "gb", "ao"]     # the first letters of a uniform name the state
+const GUNS := ["fr", "au", "ba", "wu", "sa", "fr", "au", "ba", "au", "au", "au"]     # whose cannon a state shows. Several states share one.
+const TEAMS := {"ao": "nl", "gb": "nl", "hk": "nl", "ff": "nl"}     # and whose gun teams
+const COATS := ["fr", "au", "ba", "wu", "sa", "fo", "nl", "hk", "gb", "ao", "ff"]     # the first letters of a uniform name the state
 
 
 ## The state a regiment comes from. An ally keeps its own character on either side.

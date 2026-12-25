@@ -67,6 +67,16 @@ You are William, regent of a poor state with ten fine regiments. Open **Contract
 - Versailles pays best. If the secret comes out, London stops its subsidy.
 - When a rented regiment fights beside the allies, you may lead the battle.
 
+## Frankfurt, 1747
+
+You keep the chest of a free city. Open the **Bank** (RT, or G) and lend to London, The Hague, Vienna and Versailles.
+
+- Silver that arrives gives the borrower recruits and will to fight. So your money helps to decide the war.
+- Do not let anyone win. Liberty falls when one side is far ahead, and a beaten side does not pay its debts.
+- The silver travels by wagon, one road a week. Raiders hunt it. Your corps can ride with one train and fight for it.
+- You can call a loan in. You get less money back, and the borrower loses will.
+- You win in September with 430,000 gulden in silver and good debts, and 40 liberty.
+
 ## The short war
 
 - Choose a general. Each one brings his own division and two small advantages.

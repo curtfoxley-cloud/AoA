@@ -287,6 +287,46 @@ func _hesse() -> void:
 	SaveGame.clear(SaveGame.CAMPAIGN_PATH)
 
 
+func _frankfurt() -> void:
+	SaveGame.clear(SaveGame.CAMPAIGN_PATH)
+	m._title()
+	m._menu_choice("campaign:new")
+	await wait(5)
+	for i in 4:
+		await tap(JOY_BUTTON_DPAD_DOWN)
+	await tap(JOY_BUTTON_A)
+	var c: Campaign = m.campaign
+	ok(c != null and c.lead == "ff", "the fifth choice is Frankfurt")
+	await tap(JOY_BUTTON_A)
+	ok(m.map.visible and m.map.army() == Banker.corps(c), "A leads to the map, and the corps is picked")
+	await axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	await axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	await wait(5)
+	ok(m.hud.menu_open(), "RT opens the bank")
+	for i in 3:
+		await tap(JOY_BUTTON_A)
+		await wait(5)
+	ok(c.bank.trains.size() == 1 and c.bank.trains[0].court == "gb", "three presses send silver to London")
+	await tap(JOY_BUTTON_A)
+	await wait(5)
+	await tap(JOY_BUTTON_B)
+	ok(not m.hud.menu_open(), "B closes the bank")
+	m.map.spot = "aachen"
+	await tap(JOY_BUTTON_A)
+	await wait(90)
+	ok(Banker.corps(c).at == "aachen", "A marches the corps")
+	m.map.spot = "maastricht"
+	await tap(JOY_BUTTON_A)
+	await wait(90)
+	ok(Banker.corps(c).at == "maastricht" and c.army_at("maastricht") != Banker.corps(c), "it passes an allied army")
+	m._title()
+	m._menu_choice("campaign:continue")
+	await wait(5)
+	ok(m.campaign.lead == "ff" and m.campaign.bank.trains.size() == 1, "the saved war comes back")
+	m._title()
+	SaveGame.clear(SaveGame.CAMPAIGN_PATH)
+
+
 func _fingers() -> void:
 	m.queue_free()
 	await wait()
@@ -746,5 +786,6 @@ func _go() -> void:
 	await _austria()
 	await _republic()
 	await _hesse()
+	await _frankfurt()
 	print("%d failed" % _failed)
 	quit(1 if _failed else 0)

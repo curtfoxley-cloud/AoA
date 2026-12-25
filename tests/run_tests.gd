@@ -1818,7 +1818,7 @@ func test_events_and_reforms_of_1747() -> void:
 		var e: Dictionary = CampaignEvents.book()[id]
 		ok(Wars.fits(e), id + " belongs to this war")
 		for i in e.choices.size():
-			var d := _dutch(i + 2)
+			var d := _bank(i + 2) if id.begins_with("ff_") else _dutch(i + 2)
 			d.event = {"id": id, "army": 4, "reg": d.armies[4].regiments[0].name}
 			ok(CampaignEvents.text(d) != "", id + " has words")
 			CampaignEvents.answer(d, i)
@@ -2007,6 +2007,97 @@ func test_austrian_batteries_have_more_guns() -> void:
 	var au: Dictionary = c.own_armies(1)[0].regiments.filter(func(r): return r.arm == Formations.Arm.ARTILLERY)[0]
 	ok(au.full > fr.full, "%d and %d men" % [au.full, fr.full])
 	ok(Nations.boon(Nations.of("au_gun"), Formations.Arm.ARTILLERY, "aim") < Nations.boon(Nations.of("fr_gun"), Formations.Arm.ARTILLERY, "aim"), "with a lighter punch")
+
+
+func _bank(at := 5) -> Campaign:
+	var c := Campaign.begin_frankfurt(at)
+	c.event = {}
+	return c
+
+
+func test_the_banker_lends() -> void:
+	var c := _bank()
+	var a := Banker.corps(c)
+	ok(c.leads(a) and c.mine() == [a] and c.seat() == 2 and a.at == "frankfurt", "one corps, at home")
+	ok(c.side_armies(0).size() == 4 and c.side_armies(1).size() == 4, "the corps and the raiders are no part of the two sides")
+	ok(Banker.lend(c, "gb", 80) == "signed" and c.bank.gold == Banker.START - 80, "the silver leaves the chest")
+	var t: Dictionary = c.bank.trains[0]
+	var will: float = c.will[1]
+	c.will[1] = 60.0
+	t.at = t.to
+	Banker._arrive(c, t)
+	ok(c.bank.trains.is_empty() and c.bank.loans.size() == 1 and c.will[1] > 60.0, "the loan starts when it arrives, and London takes heart")
+	c.will[1] = will
+	var back := Campaign.from_dict(c.to_dict())
+	ok(back.lead == "ff" and back.bank.loans.size() == 1 and Banker.wealth(back) == Banker.wealth(c), "it is all in the save")
+	var l: Dictionary = c.bank.loans[0]
+	var gold: int = c.bank.gold
+	var due := Banker.called(l)
+	ok(Banker.call_in(c, 0) and c.bank.gold == gold + due and due < l.owed and c.bank.loans.is_empty(), "a loan called in brings less")
+	ok(c.will[1] < will, "and shakes London")
+	ok(Banker.lend(c, "gb", 5000) == "", "nobody lends what is not there")
+	Campaign.use("1809")
+
+
+func test_silver_moves_and_the_corps_rides_along() -> void:
+	var c := _bank()
+	Banker.lend(c, "gb", 40)
+	Banker.lend(c, "nl", 80)
+	var a := Banker.corps(c)
+	for i in 40:
+		c.bank.moved = false
+		a.steps = 0
+		var s := Banker.road(c)
+		if not s.is_empty():
+			break
+	ok(a.at != "frankfurt", "the corps left with the wagons")
+	for t in c.bank.trains:
+		ok(t.at != "frankfurt", "every train moves")
+	ok(Banker.road(c).is_empty(), "only once a week")
+	Campaign.use("1809")
+
+
+func test_a_raid_is_a_real_battle() -> void:
+	for win in [1, 0]:
+		var c := _bank()
+		Banker.lend(c, "nl", 80)
+		var t: Dictionary = c.bank.trains[0]
+		t.at = "aachen"
+		var a := Banker.corps(c)
+		a.at = "aachen"
+		var b := Banker.band(c)
+		Banker._muster(c, b, 0)
+		c.bank.prey = t.id
+		c.pending = {"att": c.armies.find(b), "def": c.armies.find(a), "at": "aachen", "from": "liege"}
+		ok(Banker.raided(c) and c.can_fall_back(), "the player may leave the wagons")
+		var f := c.open_battle()
+		ok(f.units.size() == a.regiments.size() + b.regiments.size(), "both bands take the field")
+		f.concede(1 - win)
+		var free: float = c.will[2]
+		c.resolve(f)
+		ok(c.pending.is_empty() and c.bank.trains.size() == win, "the silver is safe" if win else "the silver is gone")
+		ok((c.will[2] > free) == (win == 1), "the city hears of it")
+	Campaign.use("1809")
+
+
+func test_a_whole_war_for_frankfurt() -> void:
+	var c := _bank(8)
+	var guard := 0
+	while c.result() < 0 and guard < 2000:
+		guard += 1
+		if not c.event.is_empty():
+			CampaignEvents.answer(c, 0)
+		elif not c.pending.is_empty():
+			ok(c.leads(c.defender()), "only fights for the wagons ask the player") if Banker.raided(c) else null
+			c.leave_it()
+		elif c.foes_move:
+			c.next_step()
+		else:
+			for id in Banker.COURTS:
+				Banker.lend(c, id, 40)
+			c.end_week()
+	ok(c.result() >= 0 and guard < 2000, "the war ends")
+	Campaign.use("1809")
 
 
 func _kassel(at := 5) -> Campaign:
