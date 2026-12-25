@@ -6,14 +6,15 @@ extends RefCounted
 ## Numbers multiply, like boons. Some keys only say what a regiment can do:
 ##   mass   resistance of a column to horse. Above 1, a steady column stands against a charge.
 ##   loose  aim in skirmish order
+## heavy: only heavy horse. guns: batteries. battery: the size of a battery against a French one.
 
 const FOOT := [Formations.Arm.LINE_INFANTRY, Formations.Arm.LIGHT_INFANTRY]
 
 const CHARACTER := [
-	{"name": "France", "text": "French officers know their trade, so regiments change formation faster. The best men are in Spain, so new recruits shake sooner under fire.",
-		"foot": {"form": 0.88}, "raw_nerve": 1.08},
-	{"name": "Austria", "text": "Austrian foot can stand in a closed mass, and a steady mass throws back horse. The same men are poor skirmishers.",
-		"foot": {"mass": 2.8, "loose": 0.85}, "raw_nerve": 1.0},
+	{"name": "France", "text": "French officers know their trade. Regiments change formation fast, and their columns hit hard. The guns are few and good. The best men are in Spain, so new recruits shake sooner under fire.",
+		"foot": {"form": 0.88, "column": 1.10}, "guns": {"aim": 1.06}, "raw_nerve": 1.12},
+	{"name": "Austria", "text": "Austrian foot can stand in a closed mass, and a steady mass throws back horse. The same men skirmish poorly and change formation slowly. Batteries have more guns than the French, with a lighter punch. Cuirassiers wear iron only in front.",
+		"foot": {"mass": 2.8, "loose": 0.82, "form": 1.10, "order": 1.08}, "heavy": {"steel": 0.94}, "guns": {"aim": 0.92}, "raw_nerve": 1.0},
 	{"name": "Bavaria", "text": "The Bavarians fight on their own land, so losses shake them a little less. Their generals are slow to change a plan, and so are their regiments.",
 		"foot": {"nerve": 0.95, "form": 1.06}, "raw_nerve": 1.0},
 	{"name": "Württemberg", "text": "The king's jägers shoot well, and his foot keeps good order. The regiments are small, and new recruits shake sooner.",
@@ -24,7 +25,7 @@ const CHARACTER := [
 	{"name": "France in 1747", "war": "1747", "text": "The French trust the bayonet more than the musket. They hit hard and shoot unevenly. Their light troops are the best in the field.",
 		"foot": {"form": 1.12, "column": 0.88, "steel": 1.06, "aim": 0.96}, "raw_nerve": 1.05},
 	{"name": "The Dutch Republic", "war": "1747", "text": "Dutch foot drills well and has not fought for thirty years. It shoots steadily and shakes sooner. Dutch horse is weak.",
-		"foot": {"form": 1.12, "column": 0.88, "aim": 1.03, "nerve": 1.04}, "horse": {"steel": 0.92}, "raw_nerve": 1.08},
+		"foot": {"form": 1.12, "column": 0.88, "aim": 1.05, "nerve": 1.06}, "horse": {"steel": 0.92}, "raw_nerve": 1.08},
 	{"name": "Hesse-Kassel", "war": "1747", "text": "War is what this state sells, so its regiments are ready for it. They load fast and keep their ranks.",
 		"foot": {"form": 1.04, "column": 0.88, "load": 1.06, "order": 1.10, "nerve": 0.96}, "raw_nerve": 1.0},
 	{"name": "Britain", "war": "1747", "text": "British foot fires by platoons, so some part of the line is always loaded. British horse charges hard and stops late.",
@@ -42,6 +43,11 @@ static func of(uniform: String) -> int:
 	return maxi(0, COATS.find(uniform.left(2)))
 
 
+## Size of a battery. The Austrians brought more guns for each thousand men, and lighter ones.
+static func crew(uniform: String) -> int:
+	return roundi(Formations.ARM[Formations.Arm.ARTILLERY].men * (1.25 if uniform == "au_gun" else 1.0))
+
+
 ## How much more losses shake a green regiment.
 static func raw_nerve(state: int, xp: float) -> float:
 	return CHARACTER[state].raw_nerve if xp < 0.5 else 1.0
@@ -49,7 +55,11 @@ static func raw_nerve(state: int, xp: float) -> float:
 
 static func boon(state: int, arm: int, what: String) -> float:
 	var c: Dictionary = CHARACTER[state]
-	return c.foot.get(what, 1.0) if arm <= Formations.Arm.LIGHT_INFANTRY else (c.get("horse", {}).get(what, 1.0) if Formations.is_cavalry(arm) else 1.0)
+	if arm <= Formations.Arm.LIGHT_INFANTRY:
+		return c.foot.get(what, 1.0)
+	if Formations.is_cavalry(arm):
+		return c.get("horse", {}).get(what, 1.0) * (c.get("heavy", {}).get(what, 1.0) if arm == Formations.Arm.HEAVY_CAVALRY else 1.0)
+	return c.get("guns", {}).get(what, 1.0)
 
 
 ## The drivers and horses that pull a battery.

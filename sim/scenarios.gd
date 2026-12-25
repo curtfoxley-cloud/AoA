@@ -197,7 +197,7 @@ static func _make(side: int, n: String, arm: int, uniform: String, xp: float, po
 	r.arm = arm
 	r.uniform = uniform
 	r.experience = xp
-	r.men = Formations.ARM[arm].men
+	r.men = Formations.ARM[arm].men if arm != Formations.Arm.ARTILLERY else Nations.crew(uniform)
 	r.max_men = r.men
 	r.pos = pos
 	r.facing = NORTH if side == 0 else SOUTH

@@ -35,6 +35,16 @@ France fights Austria in 1809. Lead either side across the campaign map or in a 
 | Build a depot | LT | Shift | Depot button |
 | End the week | Y | Space | End week button |
 
+## What each nation is like
+
+Every nation you lead has one gauge that no other nation has. Press the right stick up on the map (R on a keyboard, or tap the button).
+
+- **France: Élan.** Victories raise it and quiet weeks lower it. An army that wins an attack can march on in the same week. It can live two weeks without wagons.
+- **Austria: Order.** Quiet weeks raise it, and defeats and forced marches break it. A corps that stays in a town digs in. It falls back without loss.
+- **The Dutch Republic: Regents or Orange.** The regents bring money. The House of Orange brings steadier soldiers. You can flood seven of your own towns, and no enemy marches through water.
+
+Each page has three things you can do, and lists strengths and limits. In battle each nation has a command of its own, twice in a battle: hold LT and press Y, or press T.
+
 ## The Dutch war of 1747
 
 Choose New campaign, and then The Dutch Republic, 1747. The map works the same way. This is new:
@@ -45,6 +55,16 @@ Choose New campaign, and then The Dutch Republic, 1747. The map works the same w
 - Loans come back week by week. Miss a payment, and the bankers trust you less.
 - Every town you lose sends its taxes to the French.
 - Hold Maastricht until winter quarters in September, with a will of 40 or more. Or break France's will to fight.
+
+## Hesse-Kassel, 1747
+
+You are William, regent of a poor state with ten fine regiments. Open **Contracts** (RT, or G) and rent them out to London, The Hague, Vienna or Versailles. You lead what stays with you as one corps. The allied armies march by themselves.
+
+- You win with 500,000 thalers in the chest and 65 men in 100 still under arms, whoever wins the war.
+- Every dead man costs patience at home. At 0 you have lost.
+- Ask a third more, and the envoy may walk out for two weeks.
+- Versailles pays best. If the secret comes out, London stops its subsidy.
+- When a rented regiment fights beside the allies, you may lead the battle.
 
 ## The short war
 

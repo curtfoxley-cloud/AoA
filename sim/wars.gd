@@ -69,7 +69,7 @@ const LIST := {
 	},
 	"1747": {
 		"title": "The Dutch war of 1747", "year": 1747, "start": [4, 17], "weeks": 22, "end": "winter quarters",
-		"land": ["France", "The Republic"], "of": ["French", "Allied", "Neutral"], "men": ["French", "allies"], "capital": ["Paris", "The Hague"],
+		"land": ["France", "The Republic", "Hesse-Kassel"], "of": ["French", "Allied", "Neutral"], "men": ["French", "allies"], "capital": ["Paris", "The Hague"],
 		"prize": "maastricht", "dear": ["antwerp", "brussels"], "heart": [["brussels", "antwerp"], ["maastricht", "bergen"]], "steady": [0.60, 0.80], "first": "breda",
 		"map": {"art": "low_countries", "mid": Vector2(4.24, 51.04), "scale": 330.0, "squeeze": 0.6288},
 		"nations": [

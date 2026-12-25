@@ -24,6 +24,8 @@ var winner := -1
 var held: Array = []          # who holds each piece of key ground: a side, or -1
 var groups: Array = []        # the player's four groups of regiment ids: foot, guns, horse, light
 var all_since := -1.0         # when one army took the last piece of key ground
+var cries := [Temper.TIMES, Temper.TIMES]     # words of command left to each side
+var cry_next := [0.0, 0.0]    # when the next one can be given
 var start_men := [0, 0]
 var scenario := ""
 ## What happened since the view last looked. Not saved.
@@ -58,6 +60,42 @@ func group(i: int) -> Array:
 
 
 # --- Orders -----------------------------------------------------------------
+
+## The word of command of a side's own nation. It reaches every steady regiment of the right arm.
+func can_cry(side: int) -> bool:
+	return winner < 0 and cries[side] > 0 and time >= cry_next[side]
+
+
+func order_cry(side: int) -> Array:
+	if not can_cry(side):
+		return []
+	var w: Dictionary = Temper.CRIES[Temper.voice(self, side)]
+	var who := units.filter(func(r): return r.side == side and r.fighting() and r.arm in w.arms)
+	if who.is_empty():
+		return []
+	cries[side] -= 1
+	cry_next[side] = time + Temper.PAUSE
+	for r in who:
+		r.cry = w.boons.duplicate()
+		r.cry_after = w.after.duplicate()
+		r.cry_until = time + w.seconds
+		r.fatigue = minf(1.0, r.fatigue + w.tire * 0.3)
+	events.append({"type": "cry", "side": side, "ids": who.map(func(r): return r.id)})
+	return who
+
+
+func _hush(r: Regiment) -> void:
+	if r.cry.is_empty() or time < r.cry_until:
+		return
+	var w: Dictionary = Temper.CRIES[Temper.voice(self, r.side)]
+	if r.cry == r.cry_after or r.cry_after.is_empty():
+		r.fatigue = minf(1.0, r.fatigue + w.tire * 0.7) if r.cry != r.cry_after else r.fatigue
+		r.cry = {}
+	else:
+		r.fatigue = minf(1.0, r.fatigue + w.tire * 0.7)
+		r.cry = r.cry_after.duplicate()
+		r.cry_until = time + w.seconds
+
 
 func can_order(r: Regiment) -> bool:
 	return winner < 0 and r.fighting() and r.recoil <= 0.0
@@ -240,6 +278,7 @@ func step() -> void:
 			a.think()
 	for r in units:
 		if r.on_field():
+			_hush(r)
 			_update_form(r)
 			_move(r)
 	_separate()
@@ -1001,7 +1040,7 @@ func to_dict() -> Dictionary:
 	var c := []
 	for a in ai:
 		c.append(a.to_dict())
-	return {"scenario": scenario, "player": player, "ticks": ticks, "winner": winner, "start_men": start_men.duplicate(), "held": held.duplicate(), "groups": groups.duplicate(true), "all_since": all_since,
+	return {"scenario": scenario, "player": player, "ticks": ticks, "winner": winner, "start_men": start_men.duplicate(), "cries": cries.duplicate(), "cry_next": cry_next.duplicate(), "held": held.duplicate(), "groups": groups.duplicate(true), "all_since": all_since,
 		"rng_seed": rng.seed, "rng_state": rng.state, "touching": _touching.duplicate(), "units": u, "ai": c}
 
 
@@ -1014,6 +1053,8 @@ static func from_dict(d: Dictionary) -> Battle:
 	b.time = b.ticks * TICK
 	b.winner = d.winner
 	b.start_men = d.start_men.duplicate()
+	b.cries = d.get("cries", [0, 0]).duplicate()
+	b.cry_next = d.get("cry_next", [0.0, 0.0]).duplicate()
 	b.held = d.get("held", []).duplicate()
 	b.held.resize(b.terrain.keys.size())
 	for i in b.held.size():

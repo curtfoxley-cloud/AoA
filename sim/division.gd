@@ -29,7 +29,8 @@ func raise_french(general_id: String) -> void:
 
 
 func _raise(name: String, arm: int, uniform: String, xp: float) -> void:
-	regiments.append({"name": name, "arm": arm, "uniform": uniform, "men": Formations.ARM[arm].men, "full": Formations.ARM[arm].men, "xp": xp,
+	var men: int = Formations.ARM[arm].men if arm != Formations.Arm.ARTILLERY else Nations.crew(uniform)
+	regiments.append({"name": name, "arm": arm, "uniform": uniform, "men": men, "full": men, "xp": xp,
 		"colonel": Leaders.colonel(rng, arm, _names(), house), "choices": [], "draft": 0, "battles": 0, "honors": [], "kills": 0, "lost": 0, "last": {}})
 
 
@@ -146,7 +147,7 @@ func take_places(list: Array, side: int) -> Array[Regiment]:
 		if k < 0:
 			continue
 		var r: Dictionary = left.pop_at(k)
-		if r.men < r.full * LEAST:
+		if r.men < r.full * LEAST or r.get("out", false):
 			continue
 		u.name = r.name
 		u.uniform = r.uniform

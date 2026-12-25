@@ -1,6 +1,6 @@
 # The eleven playable states
 
-This list is settled. The brief names the first eight. Frankfurt, Hesse-Kassel and the Dutch Republic joined later. France and Austria are playable in 1809, and the Dutch Republic in 1747. Hesse-Kassel rents out its regiments in that war, and Frankfurt lends money. See `dutch_war.md` and `purse.md`. Those two cannot be led yet. Bavaria, Württemberg and Saxony fight in the campaign as allies of France. See `confederation.md`. The others come in Phase 6.
+This list is settled. The brief names the first eight. Frankfurt, Hesse-Kassel and the Dutch Republic joined later. France and Austria are playable in 1809, and the Dutch Republic and Hesse-Kassel in 1747. Frankfurt lends money in that war, and cannot be led yet. See `dutch_war.md`, `purse.md` and `kassel.md`. Bavaria, Württemberg and Saxony fight in the campaign as allies of France. See `confederation.md`. The others come in Phase 6.
 
 France, Prussia, Russia, Sweden, Austria, Saxony, Bavaria, Württemberg, **Frankfurt, Hesse-Kassel, the Dutch Republic**.
 
@@ -35,6 +35,8 @@ How it plays:
 - It is rich and can grow an army fast. It disbands that army just as fast when peace comes.
 - Its strength is fortresses, money and allies. Its weakness is a slow decline after 1713, which the player can fight.
 - Its provinces must agree. A reform that one wants, another blocks.
+
+What it has now: see `character.md` for the water, the regents and the House of Orange.
 
 ## What the campaign needs for these three
 

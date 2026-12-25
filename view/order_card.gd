@@ -38,7 +38,7 @@ func _draw() -> void:
 	var foot: String = {"done": "Carried out", "refused": "Refused", "sealed": "Sealed", "open": "Waits for your answer"}.get(s, "")
 	var col := {"done": Palette.FRANCE, "open": Palette.WARN.darkened(0.3)}.get(s, ink) as Color
 	if s == "promised":
-		foot = "Promised by %s." % c.date(c.promises[id].due).trim_suffix(" 1809")
+		foot = "Promised by %s." % c.date(c.promises[id].due).trim_suffix(" %d" % Wars.now.year)
 		col = Palette.WARN.darkened(0.3)
 	elif s == "open" and id in c.broken:
 		foot = "You broke your word. It can still be done."

@@ -9,7 +9,7 @@ extends RefCounted
 ## Reforms with "state" need no drill. They change the whole state at once.
 ## After a lost battle nobody defends the old ways, so for three weeks a decree costs half the will.
 ##
-## side     0 France, 1 Austria          arms    which regiments change
+## side     0 France, 1 Austria, 2 Hesse-Kassel          arms    which regiments change
 ## will     price in will to fight       recruits  price for each army
 ## weeks    from the decree to the drill
 ## gain, cost   what the player reads    boons   see Regiment.boon()
@@ -154,6 +154,35 @@ const LIST := {
 		"letter": "A captain writes: \"Our colonel was made a colonel at the age of nine. He has gone home to his ponies.\"",
 		"text": "Too many regiments belong to cousins of a burgomaster. The Prince could give them to soldiers.",
 		"power": 1.04, "boons": {"nerve": 0.94}},
+	# Hesse-Kassel, for a player who leads it. "will" is the patience of the people. gold: thousands of thalers.
+	# A rented regiment keeps what it drilled with the corps.
+	"hk_rods": {"war": "1747", "side": 2, "name": "Iron ramrods for all", "arms": LINE, "will": 0, "gold": 25, "weeks": 1,
+		"gain": "Line regiments load 6% faster.", "cost": "Nothing but the money.",
+		"letter": "A man of Donop writes: \"We load so fast now that the sergeant has stopped counting. He only nods.\"",
+		"text": "The Prussians have them. A regiment that fires faster also sells faster.",
+		"power": 1.04, "boons": {"load": 1.06}},
+	"hk_drill": {"war": "1747", "side": 2, "name": "Drill until dark", "arms": FOOT, "will": 6, "gold": 5, "weeks": 1,
+		"gain": "The foot changes formation 10% faster and orders its ranks 8% sooner.", "cost": "The men write home about the cane.",
+		"letter": "A recruit writes: \"Tell Mother I can now turn left in my sleep. My neighbor says I do.\"",
+		"text": "Every envoy wants to see the regiments turn like a door on a hinge. It takes a year, or a very hard month.",
+		"power": 1.05, "boons": {"form": 0.90, "order": 1.08}},
+	"hk_cantons": {"war": "1747", "side": 2, "name": "Every village sends a man", "will": 9, "gold": 0, "weeks": 1,
+		"gain": "The cantons send 60% more recruits each week.", "cost": "They arrive raw, and the farms miss them.",
+		"text": "Each regiment gets its own valleys to recruit from. The bailiffs keep the lists. A list is hard to hide from.",
+		"state": {"draft": 1.6, "raw": -0.04}},
+	"hk_surgeons": {"war": "1747", "side": 2, "name": "Surgeons with the regiments", "arms": ALL, "will": 0, "gold": 30, "weeks": 2,
+		"gain": "More wounded come back to the ranks.", "cost": "Buyers pay for dead men. There will be fewer.",
+		"letter": "A trumpeter writes: \"The new surgeon washes his hands. We thought he was nervous.\"",
+		"text": "A wounded man who comes back is worth more than the money for a dead one. The paymaster has checked it twice.",
+		"power": 1.02, "boons": {"care": 1.30}},
+	"hk_pensions": {"war": "1747", "side": 2, "name": "A fund for widows", "will": 0, "gold": 40, "weeks": 1,
+		"gain": "Each dead man costs half as much patience at home.", "cost": "Nothing but the money.",
+		"text": "One thaler from every month's pay, and a room in Kassel where a clerk hands it out again. He is told to be polite."},
+	"hk_cartridges": {"war": "1747", "side": 2, "name": "Live powder for practice", "arms": FOOT, "will": 0, "gold": 35, "weeks": 2,
+		"gain": "The foot shoots 5% better.", "cost": "The regiments carry more powder and march 3% slower.",
+		"letter": "A jäger writes: \"Today the line regiments shot at a barn door. The door is still afraid of us, but less.\"",
+		"text": "Most armies teach a man to load and never let him hit anything. Powder is dear. So is missing.",
+		"power": 1.04, "boons": {"aim": 1.05, "march": 0.97}},
 	"fo_shock": {"war": "1747", "side": 0, "name": "Cold steel", "arms": FOOT, "will": 3, "weeks": 2,
 		"gain": "The foot hits 7% harder.", "cost": "It shoots 3% worse.",
 		"text": "Marshal Saxe thinks little of musketry. He wants his foot to walk up and use the bayonet.",

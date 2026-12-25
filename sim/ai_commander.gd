@@ -118,6 +118,8 @@ func think() -> void:
 	if battle.time >= next_plan:
 		next_plan = battle.time + PLAN_EVERY
 		plan()
+		if not called and battle.can_cry(side):
+			_cry()
 	var foes := _foes()
 	for r: Regiment in _mine():
 		if r.recoil > 0.0 or not r.melee_with.is_empty():
@@ -128,6 +130,24 @@ func think() -> void:
 			_guns(r, foes)
 		else:
 			_infantry(r, foes)
+
+
+## The nation's word of command. A word for the attack comes when the foot is close. A word for the defense comes under fire.
+func _cry() -> void:
+	var w: Dictionary = Temper.CRIES[Temper.voice(battle, side)]
+	var strikes: bool = w.boons.get("steel", 1.0) > 1.05
+	var ready := 0
+	for r in _mine():
+		if not r.arm in w.arms or r.state != Regiment.State.STEADY:
+			continue
+		var near := INF
+		for t in _foes():
+			near = minf(near, r.pos.distance_to(t.pos))
+		if near < (170.0 if strikes else 130.0) and (posture == Posture.ATTACK or not strikes) and (strikes or battle.time - r.last_hit < 15.0):
+			ready += 1
+	if ready >= (1 if w.arms.size() == 1 else 3):
+		battle.order_cry(side)
+		_note(-1, "cry " + w.name)
 
 
 func plan() -> void:

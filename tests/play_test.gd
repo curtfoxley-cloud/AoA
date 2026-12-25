@@ -246,6 +246,47 @@ func _republic() -> void:
 	SaveGame.clear(SaveGame.CAMPAIGN_PATH)
 
 
+## The regent of Hesse-Kassel, with the pad alone.
+func _hesse() -> void:
+	SaveGame.clear(SaveGame.CAMPAIGN_PATH)
+	m._title()
+	m._menu_choice("campaign:new")
+	await wait(5)
+	for i in 3:
+		await tap(JOY_BUTTON_DPAD_DOWN)
+	await tap(JOY_BUTTON_A)
+	var c: Campaign = m.campaign
+	ok(c != null and c.lead == "hk", "the fourth choice is Hesse-Kassel")
+	await tap(JOY_BUTTON_A)
+	ok(m.map.visible and m.map.army() == Landgrave.corps(c), "A leads to the map, and the corps is picked")
+	await axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	await axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	await wait(5)
+	ok(m.hud.menu_open(), "RT opens the contracts")
+	for i in 3:
+		await tap(JOY_BUTTON_A)
+		await wait(5)
+	ok(Landgrave.deal(c, "mansbach").get("buyer", "") == "gb", "three presses rent a regiment to London")
+	await tap(JOY_BUTTON_A)
+	await wait(5)
+	await tap(JOY_BUTTON_B)
+	ok(not m.hud.menu_open(), "B closes the contracts")
+	var other := c.armies.filter(func(a): return a.side == 1 and not c.leads(a))[0] as CampaignArmy
+	m.map.act(other.at)
+	ok(m.map.army() == Landgrave.corps(c), "an allied army cannot be picked")
+	await tap(JOY_BUTTON_RIGHT_SHOULDER)
+	ok(m.map.army() == Landgrave.corps(c), "RB stays with the corps")
+	await tap(JOY_BUTTON_Y)
+	await wait(5)
+	ok(c.week == 1 or c.foes_move, "Y ends the week")
+	m._title()
+	m._menu_choice("campaign:continue")
+	await wait(5)
+	ok(m.campaign.lead == "hk" and m.campaign.kassel.deals.size() == 1, "the saved war comes back")
+	m._title()
+	SaveGame.clear(SaveGame.CAMPAIGN_PATH)
+
+
 func _fingers() -> void:
 	m.queue_free()
 	await wait()
@@ -463,6 +504,16 @@ func _map() -> void:
 	await axis(JOY_AXIS_LEFT_X, 1.0)
 	await axis(JOY_AXIS_LEFT_X, 0.0)
 	ok(m.map.spot == "treviso", "the stick moves the pointer too: %s" % m.map.spot)
+	# What France is like: right stick up, then a bulletin.
+	var paris: float = c.will[0]
+	c.temper[0] = 4.0
+	c.will[0] = 60.0
+	await axis(JOY_AXIS_RIGHT_Y, -1.0)
+	await axis(JOY_AXIS_RIGHT_Y, 0.0)
+	ok(m.hud.menu_open() and m.hud.back_choice == "campaign:map", "right stick up opens the page of the nation")
+	await tap(JOY_BUTTON_A)
+	ok(not m.hud.menu_open() and c.will[0] > 60.0 and c.temper[0] == 2.0, "A prints a bulletin, and the map is back")
+	c.will[0] = paris
 	# An order from the Emperor: View, the first order, "Promise it sooner".
 	await tap(JOY_BUTTON_BACK)
 	ok(m.hud.menu_open() and m.hud.back_choice == "campaign:map", "View opens the orders")
@@ -662,6 +713,11 @@ func _go() -> void:
 	ok(m.selected.is_empty(), "B clears the pick")
 	await tap(JOY_BUTTON_BACK)
 	ok(m.selected.size() == 9, "View picks all")
+	var was: bool = m.paused
+	await axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	await tap(JOY_BUTTON_Y)
+	await axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	ok(m.battle.cries[0] == 1 and m.paused == was, "LT and Y give the nation's command, and do not touch the clock")
 	await _finesse()
 	await tap(JOY_BUTTON_START)
 	ok(m.hud.menu_open() and SaveGame.exists(), "Menu opens and saves")
@@ -689,5 +745,6 @@ func _go() -> void:
 	await _map()
 	await _austria()
 	await _republic()
+	await _hesse()
 	print("%d failed" % _failed)
 	quit(1 if _failed else 0)
