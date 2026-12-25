@@ -13,7 +13,7 @@ func _go() -> void:
 	await process_frame
 	m.input_kind = Controls.Kind.PAD
 	await _save(out + "/title.png")
-	m._menu_choice("campaign:new")
+	m._menu_choice("campaign:side:0")
 	await _save(out + "/generals.png")
 	m._menu_choice("general:saint_hilaire")
 	await _save(out + "/intro.png")

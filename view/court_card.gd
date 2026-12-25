@@ -42,14 +42,14 @@ func _draw() -> void:
 		var x := 14 + w * to / 100.0
 		draw_colored_polygon(PackedVector2Array([Vector2(x - 7, y + 26), Vector2(x + 7, y + 26), Vector2(x, y + 16)]), Palette.INK)
 	y += 48
-	var word: String = "Gone over to Austria" if stance == 3 else Courts.STANCE[stance][1]
+	var word: String = ["Gone over to Austria", "Signed with you"][c.player] if stance == 3 else Courts.STANCE[stance][1]
 	draw_string(title_font, Vector2(14, y), word, HORIZONTAL_ALIGNMENT_LEFT, w, 23, color(stance))
 	if stance < 3:
 		draw_string(font, Vector2(14, y), "Trust %d, heading for %d" % [roundi(s.trust), roundi(to)], HORIZONTAL_ALIGNMENT_RIGHT, w, 18, Palette.INK)
 	y += 8
-	var does: String = "Its division fights for Austria." if stance == 3 else Courts.STANCE[stance][2]
+	var does: String = ["Its division fights for Austria.", "Its division is yours to lead."][c.player] if stance == 3 else Courts.STANCE[stance][2]
 	if s.talks > 0 and stance < 3:
-		does = "It is talking to Vienna. It may sign within weeks."
+		does = ["It is talking to Vienna. It may sign within weeks.", "It is talking to you. It may sign within weeks."][c.player]
 	draw_multiline_string(font, Vector2(14, y + 18), does, HORIZONTAL_ALIGNMENT_LEFT, w, 18, 2, Palette.INK)
 	y += 62
 	if stance < 3:
@@ -59,5 +59,5 @@ func _draw() -> void:
 			y += 23
 	var a := Courts.division(c, id)
 	var where := "is on the march to %s" % Campaign.TOWNS[a.home].name if a.arrives else ("gathers behind the lines" if a.at == "" else "stands at %s" % Campaign.TOWNS[a.at].name)
-	draw_multiline_string(font, Vector2(14, size.y - 60), l.wants, HORIZONTAL_ALIGNMENT_LEFT, w, 18, 2, Palette.INK)
+	draw_multiline_string(font, Vector2(14, size.y - 60), l.wants if c.player == 0 else Courts.WANTS[id], HORIZONTAL_ALIGNMENT_LEFT, w, 18, 2, Palette.INK)
 	draw_string(font, Vector2(14, size.y - 12), "%d men. The division %s." % [a.men(), where], HORIZONTAL_ALIGNMENT_LEFT, w, 17, Palette.INK_SOFT)

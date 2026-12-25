@@ -1,6 +1,6 @@
 class_name Orders
 extends RefCounted
-## Orders from the Emperor: a tree of goals on three roads. Each order opens the next one on its road.
+## Orders from the Emperor, Napoleon or Francis: a tree of goals on three roads, one tree for each side. Each order opens the next one on its road.
 ##
 ## The player answers an open order in one of three ways:
 ##   obey      do it by the Emperor's date. A little will if kept, a little lost if broken.
@@ -11,12 +11,13 @@ extends RefCounted
 ## road      0 Vienna, 1 Italy, 2 the army
 ## goal      see met()          weeks    the Emperor's date, counted from the answer
 ## reward    {name, text, who, arms, boons, state, power, fx}
-##   who     index of the French army that gets the boons, or -1 for both
+##   who     index in Campaign.armies of the army that gets the boons, or -1 for all
+## side      1 for an Austrian order. Only the player's side gets orders.
 ##   state   like Reforms: {draft, raw, straggle, drill, glory}
 ##   fx      effects at once, as in CampaignEvents.apply()
 ## docs/orders.md says what each one rests on.
 
-const ROADS := ["The road to Vienna", "The war in Italy", "The army"]
+const ROADS := [["The road to Vienna", "The war in Italy", "The army"], ["The war in Germany", "Italy and the Tyrol", "The army"]]
 const REFUSE := 4.0           # will lost by refusing
 const KEPT := [2.0, 7.0]      # will gained by a promise kept: the Emperor's date, or sooner
 const BROKEN := [3.0, 8.0]
@@ -72,16 +73,68 @@ const LIST := {
 		"text": "I want an army that grumbles. Only veterans grumble well.",
 		"reward": {"name": "The grumblers", "text": "Old soldiers take the young ones in hand. Recruits arrive much less raw.",
 			"state": {"raw": 0.12}}},
+
+	# --- Austria. The words of the Emperor Francis are invented. ---
+	"au_munich": {"side": 1, "road": 0, "name": "Into Bavaria", "weeks": 4, "goal": {"towns": ["munich"]}, "ask": "Take Munich.",
+		"text": "My cousin in Munich owes his crown to Bonaparte. Go and ask him if it still fits.",
+		"reward": {"name": "The storehouses of Munich", "text": "Bavarian bread, beer and boots. Every corps tires 8% more slowly.",
+			"who": -1, "arms": [0, 1, 2, 3, 4], "boons": {"wind": 0.92}, "power": 1.02}},
+	"au_regensburg": {"side": 1, "road": 0, "name": "The stone bridge", "weeks": 4, "goal": {"towns": ["regensburg"]}, "ask": "Take Regensburg.",
+		"text": "One bridge joins our two armies, and it stands at Regensburg. I would like it in one piece.",
+		"reward": {"name": "The bridge train", "text": "Boats on wagons follow the army. Forced marches cost half as many men.",
+			"state": {"straggle": 0.5}}},
+	"au_augsburg": {"side": 1, "road": 0, "name": "The French powder", "weeks": 5, "goal": {"towns": ["augsburg"]}, "ask": "Take Augsburg.",
+		"text": "They keep their powder at Augsburg. It would please me to pay for this war with French powder.",
+		"reward": {"name": "French powder", "text": "Full wagons for every battery. Your guns fire 8% faster.",
+			"who": -1, "arms": [4], "boons": {"load": 1.08}, "power": 1.05}},
+	"au_ulm": {"side": 1, "road": 0, "name": "The ghost of Ulm", "weeks": 5, "goal": {"towns": ["ulm"]}, "ask": "Take Ulm.",
+		"text": "In 1805 an army of mine laid down its arms at Ulm. I have not slept well since. You understand me.",
+		"reward": {"name": "Ulm avenged", "text": "The men speak of it at every fire. Losses shake every corps 5% less, and France loses 6 will.",
+			"who": -1, "arms": [0, 1, 2, 3, 4], "boons": {"nerve": 0.95}, "power": 1.04, "fx": {"foe_will": -6}}},
+
+	"au_udine": {"side": 1, "road": 1, "name": "Down to the plain", "weeks": 3, "goal": {"towns": ["udine"]}, "ask": "Take Udine.",
+		"text": "Eugène is a viceroy of 27 with a borrowed army. Come down from the passes before he counts it.",
+		"reward": {"name": "The border scouts", "text": "Men from the military frontier lead the way. Light regiments shoot 8% better.",
+			"who": -1, "arms": [1], "boons": {"aim": 1.08}, "power": 1.05}},
+	"au_tyrol": {"side": 1, "road": 1, "name": "Faithful Tyrol", "weeks": 5, "goal": {"towns": ["innsbruck"]}, "ask": "Hold Innsbruck.",
+		"text": "The Tyrol was ours for four centuries and Bavarian for four years. The innkeepers can tell the difference.",
+		"reward": {"name": "The mountain paths", "text": "Tyrolean guides know every path. The foot marches 4% faster.",
+			"who": -1, "arms": [0, 1], "boons": {"march": 1.04}, "power": 1.02}},
+	"au_verona": {"side": 1, "road": 1, "name": "To the Adige", "weeks": 5, "goal": {"towns": ["verona"]}, "ask": "Take Verona.",
+		"text": "Bonaparte made his name on the Adige. Take the river away from him, and some of the name will go with it.",
+		"reward": {"name": "Lombard horses", "text": "Fresh horses for every squadron. Horse regiments tire 15% more slowly.",
+			"who": -1, "arms": [2, 3], "boons": {"wind": 0.85}, "power": 1.04}},
+	"au_milan": {"side": 1, "road": 1, "name": "The iron crown", "weeks": 5, "goal": {"towns": ["milan"]}, "ask": "Take Milan.",
+		"text": "He crowned himself King of Italy in Milan with a crown that was not his. Please bring it home.",
+		"reward": {"name": "The iron crown", "text": "The crown of the Lombards travels to Vienna. Austria gains 6 will, and France loses 8.",
+			"fx": {"will": 6, "foe_will": -8}}},
+
+	"au_stand": {"side": 1, "road": 2, "name": "He can be beaten", "weeks": 5, "goal": {"stood": true}, "ask": "Win a battle in which the French attack you.",
+		"text": "They say nobody holds a field against him. Choose a good field and hold it.",
+		"reward": {"name": "A legend cracks", "text": "All Vienna sings about it. Each victory gives Austria 2 more will.",
+			"state": {"glory": 2.0}}},
+	"au_school": {"side": 1, "road": 2, "name": "The new drill book", "weeks": 5, "goal": {"drilled": 1}, "ask": "Have two corps drill the same reform.",
+		"text": "My brother has written another drill book. I am told it is very good. See that somebody reads it.",
+		"reward": {"name": "Camps of instruction", "text": "The corps learn from each other. A corps can drill two reforms in one week.",
+			"state": {"drill": 1.0}}},
+	"au_full": {"side": 1, "road": 2, "name": "A people in arms", "weeks": 5, "goal": {"full": 0.85}, "ask": "Bring all five corps to 85 men in every 100.",
+		"text": "Bakers, clerks and students have asked me for muskets. Fill the ranks with them.",
+		"reward": {"name": "The Landwehr stands", "text": "The militia has learned its trade. Recruits arrive much less raw.",
+			"state": {"raw": 0.12}}},
+	"au_theresa": {"side": 1, "road": 2, "name": "The cross of Maria Theresa", "weeks": 5, "goal": {"honors": 6}, "ask": "Your regiments hold six battle honors between them.",
+		"text": "My grandmother founded an order for brave officers. I would like to give some of it away.",
+		"reward": {"name": "The grenadiers", "text": "Your most honored regiment becomes a regiment of grenadiers. It hits 10% harder, and losses shake it 12% less.",
+			"fx": {"guard": true}}},
 }
 
 
-static func on(road: int) -> Array:
-	return LIST.keys().filter(func(id): return LIST[id].road == road)
+static func on(road: int, side := 0) -> Array:
+	return LIST.keys().filter(func(id): return LIST[id].road == road and LIST[id].get("side", 0) == side)
 
 
 ## The order now open on a road, or "" once the road is done.
 static func open_on(c: Campaign, road: int) -> String:
-	for id in on(road):
+	for id in on(road, c.player):
 		if not id in c.deeds and not id in c.refused:
 			return id
 	return ""
@@ -90,11 +143,13 @@ static func open_on(c: Campaign, road: int) -> String:
 ## True if the goal is met now.
 static func met(c: Campaign, id: String) -> bool:
 	var g: Dictionary = LIST[id].goal
-	var mine := c.own_armies(0)
+	var mine := c.own_armies(c.player)
 	if g.has("towns"):
-		return g.towns.all(func(t): return c.owner[t] == 0)
+		return g.towns.all(func(t): return c.owner[t] == c.player)
 	if g.has("wins_with"):
 		return c.owner[g.wins_with] == 0 and mine.any(func(a): return a.fight.get("won", false) and a.fight.week >= c.week - 1 and a.fight.get("holding", false))
+	if g.has("stood"):
+		return mine.any(func(a): return a.fight.get("won", false) and a.fight.get("stood", false))
 	if g.has("meet"):
 		return mine.all(func(a): return a.at != "" and Campaign.TOWNS[a.at].side == 1) and Campaign.distance(mine[0].at, mine[1].at) <= 1
 	return progress(c, id)[0] >= progress(c, id)[1]
@@ -103,15 +158,17 @@ static func met(c: Campaign, id: String) -> bool:
 ## How far a counted goal has come: [now, needed].
 static func progress(c: Campaign, id: String) -> Array:
 	var g: Dictionary = LIST[id].goal
-	var mine := c.own_armies(0)
+	var mine := c.own_armies(c.player)
 	if g.has("towns"):
-		return [g.towns.filter(func(t): return c.owner[t] == 0).size(), g.towns.size()]
+		return [g.towns.filter(func(t): return c.owner[t] == c.player).size(), g.towns.size()]
 	if g.has("wins"):
 		return [mine.reduce(func(n, a): return n + a.wins, 0), g.wins]
 	if g.has("drilled"):
-		return [mine[0].reforms.filter(func(r): return r in mine[1].reforms).size(), g.drilled]
+		return [Reforms.LIST.keys().filter(func(r): return mine.filter(func(a): return r in a.reforms).size() > 1).size(), g.drilled]
 	if g.has("honors"):
 		return [mine.reduce(func(n, a): return n + a.regiments.reduce(func(k, r): return k + r.honors.size(), 0), 0), g.honors]
+	if g.has("full"):
+		return [mine.filter(func(a): return a.at != "" and a.strength() >= g.full).size(), mine.size()]
 	if g.has("xp"):
 		var top := 0.0
 		for a in mine:

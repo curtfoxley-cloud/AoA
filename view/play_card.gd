@@ -8,9 +8,11 @@ const RED := Color("8f2c22")
 var play := {}
 var tag := ""                 # "Suggested" or "In use"
 var title_font: Font
+var side := 0                 # who gives the order. His own line stands at the bottom.
 
 
-func _init(id: String, note: String, f: Font) -> void:
+func _init(id: String, note: String, f: Font, ours := 0) -> void:
+	side = ours
 	play = Playbook.read(id)
 	tag = note
 	title_font = f
@@ -25,15 +27,19 @@ func _draw() -> void:
 	var paper := Rect2(_p(0, 0), SHEET)
 	draw_rect(paper, Color("d8cba8"))
 	draw_rect(paper, Palette.INK_SOFT, false, 1.0)
+	var edge := [Color("15233f"), Color("6b4c14")]
 	# The enemy line, at the top.
 	for i in 4:
-		_block("foot", 20 + i * 20, 9, Palette.AUSTRIA, Color("6b4c14"))
+		_block("foot", 20 + i * 20, 9, Palette.side(1 - side), edge[1 - side])
 	for a in play.picture[1]:
 		_arrow(a)
 	for u in play.picture[0]:
-		_block(u[0], u[1], u[2], Palette.FRANCE, Color("15233f"))
+		_block(u[0], u[1], u[2], Palette.side(side), edge[side])
 	var y := paper.end.y + 26
-	draw_string(title_font, Vector2(12, y), play.name, HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 21, Palette.INK)
+	var px := 21
+	while title_font.get_string_size(play.name, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > size.x - 20:
+		px -= 1
+	draw_string(title_font, Vector2(12, y), play.name, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Palette.INK)
 	draw_multiline_string(get_theme_font("font"), Vector2(12, y + 21), play.text, HORIZONTAL_ALIGNMENT_LEFT, size.x - 20, 17, 3, Palette.INK)
 	if tag != "":
 		var w := get_theme_font("font").get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 12

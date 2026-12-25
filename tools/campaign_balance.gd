@@ -1,27 +1,24 @@
 extends SceneTree
 ## Plays whole campaigns with MapCommander on both sides, and quick battles.
-## godot --headless -s tools/campaign_balance.gd -- FIRST COUNT [log] [plain]   "plain" means that France never reforms
+## godot --headless -s tools/campaign_balance.gd -- FIRST COUNT [log] [plain] [austria]
+## "plain": the player's side never reforms, takes no orders and does not talk to the courts. "austria": the player is Austria.
 
-## What a careful player would say to the courts.
-func _talk(c: Campaign) -> void:
+## What a careful Austrian player would say to the courts.
+func _woo(c: Campaign) -> void:
 	for id in c.courts:
-		if c.courts[id].left:
-			Courts.act(c, id, "back")
-			continue
-		if Courts.heading(c, id) < 45.0:
-			if id != "wurttemberg" and c.courts[id].promise == "" and c.owner[Courts.LIST[id].prize] == 0:
-				Courts.act(c, id, "promise")
-			Courts.set_levy(c, id, 0)
-			if c.courts[id].trust < 32.0 and not Courts.act(c, id, "letter"):
-				Courts.act(c, id, "threat")
+		for what in Courts.words(c, id):
+			if c.will[1] > 55.0:
+				Courts.act(c, id, what)
 
 
 func _init() -> void:
 	var arg := OS.get_cmdline_user_args()
-	var log := arg.size() > 2
+	var log := "log" in arg
+	var plain := "plain" in arg
+	var me := int("austria" in arg)
 	var won := [0, 0]
 	for s in range(int(arg[0]), int(arg[0]) + int(arg[1])):
-		var c := Campaign.begin(["saint_hilaire", "friant", "broussier", "new_man"][s % 4], s)
+		var c := Campaign.begin(["saint_hilaire", "friant", "broussier", "new_man"][s % 4] if me == 0 else Leaders.CHIEFS.keys()[s % 3], s, true, me)
 		var fights := [0, 0]
 		var events := 0
 		var guard := 0
@@ -31,11 +28,11 @@ func _init() -> void:
 				events += 1
 				var k: int = c.rng.randi() % CampaignEvents.LIST[c.event.id].choices.size()
 				var id: String = c.event.id
-				var said := CampaignEvents.answer(c, 1 if id == "envoy" else k)
+				var said := CampaignEvents.answer(c, 1 if id.trim_prefix("au_") == "envoy" else k)
 				if log:
 					print("   event ", id, ": ", said)
 			elif not c.pending.is_empty():
-				if c.defender().side == 0 and not MapCommander.stands(c):
+				if c.defender().side == me and not MapCommander.stands(c):
 					c.fall_back()
 				else:
 					var r := c.leave_it()
@@ -45,22 +42,25 @@ func _init() -> void:
 			elif c.foes_move:
 				var step := c.next_step()
 				if log and not step.is_empty():
-					print("   AU ", c.armies[step.army].general.name, " ", step.from, " > ", step.to)
+					print("   foe ", c.armies[step.army].general.name, " ", step.from, " > ", step.to)
 				if step.is_empty() and log:
 					print(c.date(), " will ", c.will, " ", c.armies.map(func(a): return "%s@%s %d%s" % [a.general.name.left(5), a.at, a.men(), " hungry" if a.hungry else ""]))
 			else:
-				if arg.size() < 4 and c.decree[0].is_empty() and c.will[0] > 55.0:
-					var open := Reforms.of(0).filter(func(id): return c.reform_block(id) == "")
+				if not plain and c.decree[me].is_empty() and c.will[me] > 55.0:
+					var open := Reforms.of(me).filter(func(id): return c.reform_block(id) == "")
 					if not open.is_empty():
 						c.start_reform(open[c.rng.randi() % open.size()])
-				if arg.size() < 4:
+				if not plain:
 					for road in 3:
 						var id := Orders.open_on(c, road)
 						if id != "" and c.can_answer(id) and not id in c.broken:
 							c.answer_order(id, int(c.rng.randf() < 0.3))
-				if arg.size() < 4:
-					_talk(c)
-				for a in c.side_armies(0):
+				if not plain:
+					if me == 0:
+						Courts.paris(c)
+					else:
+						_woo(c)
+				for a in c.side_armies(me):
 					if a.steps == 0 and c.pending.is_empty() and c.event.is_empty():
 						if c.can_build(a) and MapCommander.wants_depot(c, a):
 							c.build(a)
@@ -68,7 +68,7 @@ func _init() -> void:
 						var to := MapCommander.choose(c, a)
 						if to != "":
 							if log:
-								print("   FR ", a.general.name, " ", a.at, " > ", to)
+								print("   we  ", a.general.name, " ", a.at, " > ", to)
 							c.march(a, to)
 							if not c.pending.is_empty():
 								break

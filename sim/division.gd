@@ -8,6 +8,7 @@ const LEAST := 0.20           # below this share of its strength a regiment stay
 var general := {}
 var regiments: Array = []     # dictionaries. See _raise().
 var recruits := 0
+var house := 0                # whose colonels it has: 0 French, 1 Austrian
 var raw := RAW                # reforms can change it
 var rng := RandomNumberGenerator.new()
 
@@ -29,7 +30,7 @@ func raise_french(general_id: String) -> void:
 
 func _raise(name: String, arm: int, uniform: String, xp: float) -> void:
 	regiments.append({"name": name, "arm": arm, "uniform": uniform, "men": Formations.ARM[arm].men, "full": Formations.ARM[arm].men, "xp": xp,
-		"colonel": Leaders.colonel(rng, arm, _names()), "choices": [], "draft": 0, "battles": 0, "honors": [], "kills": 0, "lost": 0, "last": {}})
+		"colonel": Leaders.colonel(rng, arm, _names(), house), "choices": [], "draft": 0, "battles": 0, "honors": [], "kills": 0, "lost": 0, "last": {}})
 
 
 func _names() -> Array:
@@ -197,8 +198,8 @@ func tally(r: Dictionary, did: Dictionary, won: bool, honor: String) -> Dictiona
 			news.append("Col. %s killed" % r.colonel.name)
 			r.colonel = {}
 			for k in 2:
-				r.choices.append(Leaders.colonel(rng, r.arm, _names()))
+				r.choices.append(Leaders.colonel(rng, r.arm, _names(), house))
 			while r.choices[1].trait == r.choices[0].trait:
-				r.choices[1] = Leaders.colonel(rng, r.arm, _names())
+				r.choices[1] = Leaders.colonel(rng, r.arm, _names(), house)
 	r.last = {"lost": lost, "back": back, "kills": did.kills}
 	return {"name": r.name, "men": r.men, "lost": lost, "back": back, "kills": did.kills, "news": ", ".join(news)}

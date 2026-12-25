@@ -1,11 +1,11 @@
 # The campaign map
 
-`sim/campaign.gd` holds the rules. `sim/campaign_army.gd` is an army on the map. `sim/map_commander.gd` moves the Austrians. `sim/campaign_events.gd` holds the events. `view/campaign_map.gd` draws the map and hears the presses. None of the files in `sim/` know about the screen.
+`sim/campaign.gd` holds the rules. `sim/campaign_army.gd` is an army on the map. `sim/map_commander.gd` moves the side the player does not lead. `sim/campaign_events.gd` holds the events. `view/campaign_map.gd` draws the map and hears the presses. None of the files in `sim/` know about the screen.
 
 ## The shape of it
 
 - One turn is a week. The campaign starts on 10 April 1809 and has 16 weeks.
-- The French march first, and each march happens at once. Then the Austrian armies march one at a time.
+- The player marches first, and each march happens at once. Then the other side marches, one army at a time. The rest of this page describes the French campaign. See `docs/austria.md` for the other one.
 - An army marches one road a week. A second, forced march costs 4% of the men and leaves the rest tired for the next battle.
 - One army stands in a town. Marching into an enemy army makes a battle.
 - The player leads the battle, leaves it to the general, or falls back.
@@ -30,7 +30,7 @@ One army on the map is one division on the field. This is a scale choice: nine r
 
 ## Events
 
-There are 24. At most one comes in a week, and each happens once. A choice always shows its price. "Hot" events follow from the last battle or from a reform, so they come first. Two stories run in chains: the lost eagle, and Major Schill. Some rest on the record. The others are invented, and `fact` says which.
+There are 24 in the French campaign. At most one comes in a week, and each happens once. A choice always shows its price. "Hot" events follow from the last battle or from a reform, so they come first. Two stories run in chains: the lost eagle, and Major Schill. Some rest on the record. The others are invented, and `fact` says which.
 
 | Event | Basis |
 |---|---|

@@ -99,7 +99,7 @@ func new_battle() -> void:
 	_feed.clear()
 	_stamps.clear()
 	for r: Regiment in main.battle.units:
-		if r.side == 0:
+		if r.side == main.battle.player:
 			var c := UnitCard.new(r)
 			c.pressed.connect(func(): card.emit(r.id))
 			c.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
@@ -228,6 +228,10 @@ func open_menu(title: String, lines: Array, choices: Array, table: Array = [], w
 				t.add_theme_font_size_override("font_size", part[1])
 				t.add_theme_color_override("font_color", part[2])
 				t.mouse_filter = MOUSE_FILTER_IGNORE
+				if part[1] == 18 and font.get_string_size(part[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x > 664.0:
+					t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+					t.custom_minimum_size.x = 664.0
+					b.custom_minimum_size.y = 92
 				b.add_child(t)
 			b.text = ""
 	_menu.show()
@@ -240,9 +244,9 @@ func open_menu(title: String, lines: Array, choices: Array, table: Array = [], w
 
 
 ## A page of history. It can be left with one press.
-func open_history(title: String, page: Dictionary, back: Array) -> void:
-	open_menu(title, page.text, [back], [], 0.0)
-	back_choice = back[0]
+func open_history(title: String, page: Dictionary, back: Array, other := []) -> void:
+	open_menu(title, page.text, [back] if other.is_empty() else [back, other, ["new", "Back"]], [], 0.0)
+	back_choice = back[0] if other.is_empty() else "new"
 	var at := page.text.size() as int + 1
 	for w in page.words:
 		var box := VBoxContainer.new()
@@ -270,7 +274,7 @@ func open_plays(ids: Array, suggested: String, current: String, who: String) -> 
 	grid.add_theme_constant_override("v_separation", 10)
 	var first: PlayCard = null
 	for id in ids:
-		var c := PlayCard.new(id, "In use" if id == current else ("Suggested" if id == suggested else ""), title_font)
+		var c := PlayCard.new(id, "In use" if id == current else ("Suggested" if id == suggested else ""), title_font, main.battle.player)
 		c.pressed.connect(func(): menu_choice.emit("play:" + id))
 		_live(c)
 		grid.add_child(c)
@@ -283,7 +287,7 @@ func open_plays(ids: Array, suggested: String, current: String, who: String) -> 
 
 ## The Emperor's orders: three roads side by side, each read from the top down.
 func open_orders(c: Campaign, focus_on := "") -> void:
-	open_menu("Orders from the Emperor", ["Do the deed and the reward is yours, early or late. Promise a date, and you stake your will to fight on it. Your will: %d." % ceili(c.will[0])], [["campaign:map", "Back to the map"]])
+	open_menu("Orders from the Emperor", ["Do the deed and the reward is yours, early or late. Promise a date, and you stake your will to fight on it. Your will: %d." % ceili(c.will[c.player])], [["campaign:map", "Back to the map"]])
 	_menu_box.add_theme_constant_override("separation", 6)
 	(_menu_box.get_child(1) as Label).custom_minimum_size.x = 1160
 	var grid := GridContainer.new()
@@ -292,14 +296,14 @@ func open_orders(c: Campaign, focus_on := "") -> void:
 	grid.add_theme_constant_override("v_separation", 8)
 	for road in 3:
 		var t := Label.new()
-		t.text = Orders.ROADS[road]
+		t.text = Orders.ROADS[c.player][road]
 		t.add_theme_font_override("font", title_font)
 		t.add_theme_font_size_override("font_size", 24)
 		grid.add_child(t)
 	var first: OrderCard = null
 	for row in 4:
 		for road in 3:
-			var id: String = Orders.on(road)[row]
+			var id: String = Orders.on(road, c.player)[row]
 			var card := OrderCard.new(id, c, title_font)
 			card.pressed.connect(func(): menu_choice.emit("campaign:order:" + id))
 			_live(card)
@@ -316,7 +320,7 @@ func open_orders(c: Campaign, focus_on := "") -> void:
 
 ## The three German courts side by side. A press on one opens what can be said to it.
 func open_courts(c: Campaign, focus_on := "") -> void:
-	open_menu("The Confederation of the Rhine", ["The Emperor protects these kings, and they lend him their armies. They stay while it pays. The mark under each bar shows where trust is heading."],
+	open_menu("The Confederation of the Rhine", ["The Emperor protects these kings, and they lend him their armies. They stay while it pays. The mark under each bar shows where trust is heading." if c.player == 0 else "These kings march with Napoleon while it pays. The bar shows their trust in France. Bring it down, and they hold their men back. Then they talk to you."],
 		[["campaign:map", "Back to the map"], ["campaign:nations", "How each nation fights"]])
 	(_menu_box.get_child(1) as Label).custom_minimum_size.x = 1160
 	var row := HBoxContainer.new()
@@ -337,19 +341,19 @@ func open_courts(c: Campaign, focus_on := "") -> void:
 
 ## The ministry: every reform on one sheet, in three rows of three.
 func open_reforms(c: Campaign, focus_on := "") -> void:
-	var lines := ["Your will to fight: %d. One decree runs at a time." % ceili(c.will[0])]
-	if c.shaken[0] > 0:
+	var lines := ["Your will to fight: %d. One decree runs at a time." % ceili(c.will[c.player])]
+	if c.shaken[c.player] > 0:
 		lines[0] += " After the defeat nobody defends the old ways, so a decree costs half the will."
 	else:
 		lines[0] += " An army drills a reform when it spends a week in a town without a march."
-	var theirs: Array = c.decreed[1].map(func(id): return Reforms.LIST[id].name)
-	if not c.decree[1].is_empty():
-		theirs.append(Reforms.LIST[c.decree[1].id].name + " (under way)")
+	var theirs: Array = c.decreed[1 - c.player].map(func(id): return Reforms.LIST[id].name)
+	if not c.decree[1 - c.player].is_empty():
+		theirs.append(Reforms.LIST[c.decree[1 - c.player].id].name + " (under way)")
 	open_menu("Reforms", lines, [["campaign:map", "Back to the map"], ["campaign:nations", "How each nation fights"]])
 	_menu_box.add_theme_constant_override("separation", 6)
 	(_menu_box.get_child(1) as Label).custom_minimum_size.x = 1160
 	var foe := Label.new()
-	foe.text = "Austria's reforms: %s." % (", ".join(theirs) if not theirs.is_empty() else "none yet")
+	foe.text = "%s's reforms: %s." % [Campaign.LAND[1 - c.player], ", ".join(theirs) if not theirs.is_empty() else "none yet"]
 	_menu_box.add_child(foe)
 	_menu_box.move_child(foe, 2)
 	var grid := GridContainer.new()
@@ -357,7 +361,7 @@ func open_reforms(c: Campaign, focus_on := "") -> void:
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
 	var first: ReformCard = null
-	for id in Reforms.of(0):
+	for id in Reforms.of(c.player):
 		var card := ReformCard.new(id, c, title_font)
 		card.pressed.connect(func(): menu_choice.emit("campaign:reform:" + id))
 		_live(card)
@@ -376,7 +380,7 @@ func open_camp(war: Division, focus_on := 0) -> void:
 	var short := war as War
 	var g: Dictionary = war.general
 	var kinds: Array = g.traits.map(func(t): return "%s: %s" % [t[0], t[1].to_lower().trim_suffix(".")])
-	open_menu("Camp, %s" % short.when() if short else "Camp of the %s" % war.title, ["General %s. %s." % [g.name, ". ".join(kinds)]],
+	open_menu("Camp, %s" % short.when() if short else "Camp of %s" % (war as CampaignArmy).named(), ["General %s. %s." % [g.name, ". ".join(kinds)]],
 		[["campaign:map", "Back to the map"], ["war:share", "Share out recruits"]] if short == null else [["war:march", "March to %s" % Scenarios.LIST[short.field()].name.replace("The ", "the ")], ["war:share", "Share out recruits"], ["war:rest", "Rest two weeks"], ["war:menu", "Menu"]])
 	_menu_box.add_theme_constant_override("separation", 6)
 	var info := Label.new()
@@ -590,7 +594,7 @@ func _draw_top() -> void:
 
 
 	_draw_keys(mid)
-	var c: AICommander = b.current_play(0)
+	var c: AICommander = b.current_play(b.player)
 	if c:
 		var text := "%s. %s" % [Playbook.read(c.play).name, c.status()]
 		var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x + 24
@@ -620,7 +624,7 @@ func _draw_keys(mid: float) -> void:
 		var text := "%s wins in %d:%02d" % [who, ceili(left) / 60, ceili(left) % 60]
 		w += font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x + 14.0
 		draw_rect(Rect2(mid - w * 0.5, 58, w, 28), Color(Palette.PAPER, 0.94))
-		_text(Vector2(mid - w * 0.5 + n * 34.0 + 10.0, 79), text, 19, Palette.GOOD if b.held[0] == 0 else Palette.BAD)
+		_text(Vector2(mid - w * 0.5 + n * 34.0 + 10.0, 79), text, 19, Palette.GOOD if b.held[0] == b.player else Palette.BAD)
 	else:
 		draw_rect(Rect2(mid - w * 0.5, 58, w, 28), Color(Palette.PAPER, 0.94))
 	for i in n:
@@ -679,7 +683,7 @@ func _draw_detail() -> void:
 	_text(Vector2(x + 16, 167), form, 20, Palette.INK)
 	_text(Vector2(x + 180, 167), tired, 20, Palette.INK)
 	_text(Vector2(x + 16, 193), main.battle.terrain.kind_at(r.pos), 20, Palette.INK)
-	if r.side == 0:
+	if r.side == main.battle.player:
 		_text(Vector2(x + 180, 193), order, 20, Palette.INK)
 
 
@@ -689,7 +693,7 @@ func _draw_reticle() -> void:
 	var c: Vector2 = main.reticle_point()
 	var col := Color.WHITE
 	if main.hovered:
-		col = Color("ffd98a") if main.hovered.side == 1 else Color("a9c4ff")
+		col = Color("ffd98a") if main.hovered.side != main.battle.player else Color("a9c4ff")
 	for k in [[Palette.INK, 6.0], [col, 3.0]]:
 		draw_arc(c, 17, 0, TAU, 32, k[0], k[1], true)
 		draw_circle(c, k[1] * 0.8, k[0])

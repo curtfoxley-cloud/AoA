@@ -1352,7 +1352,7 @@ func test_every_order_can_be_carried_out() -> void:
 	for r in c.armies[1].regiments:
 		r.xp = 0.8
 	c.check_orders()
-	ok(c.deeds.size() == Orders.LIST.size(), "all of them: %s" % [c.deeds])
+	ok(c.deeds.size() == Orders.LIST.values().filter(func(o): return o.get("side", 0) == 0).size(), "all of them: %s" % [c.deeds])
 	ok("officers" in c.armies[1].reforms, "the armies share their reforms")
 	ok(c.armies[1].regiments[0].get("guard", false) and c.armies[1].regiments[0].marks.steel > 1.09, "the most honored regiment joins the Guard")
 	ok(c.stragglers(0) == 0.02 and c.stragglers(1) == 0.04 and c.raw(0) > 0.4, "state rewards work")
@@ -1508,3 +1508,146 @@ func test_a_german_division_fights() -> void:
 	for i in 600:
 		b.step()
 	ok(b.time > 59.0, "a minute passes")
+
+
+# --- Austria ----------------------------------------------------------------
+
+func test_austria_moves_first_and_france_answers() -> void:
+	var c := Campaign.begin("charles", 7, true, 1)
+	ok(c.own_armies(1).size() == 5, "five corps of its own")
+	ok(c.own_armies(1).all(func(a): return a.regiments.all(func(r): return r.colonel.get("name", "") in Leaders.FAMILY_AUSTRIA)), "Austrian colonels")
+	ok(absf(c.own_armies(1)[0].nation.get("order", 1.0) - Campaign.NATIONS[1].boons.get("order", 1.0) * 1.10) < 0.001, "the commander touches every corps")
+	var corps := c.army_at("salzburg")
+	ok(c.can_march(corps, "munich") > 0, "a corps may march")
+	ok(Campaign.neighbors(c.armies[0].at).all(func(t): return c.can_march(c.armies[0], t) == 0), "the French may not, yet")
+	c.event = {}
+	c.end_week()
+	ok(c.queue.all(func(i): return c.armies[i].side == 0) and not c.queue.is_empty(), "then the French move")
+
+
+func test_an_austrian_battle_is_fought_from_the_north() -> void:
+	var c := Campaign.begin("john", 3, true, 1)
+	var foe: CampaignArmy = c.armies[0]
+	var mine: CampaignArmy = c.army_at("salzburg")
+	foe.at = "munich"
+	var man := mine.men()
+	ok(c.march(mine, "munich") == "battle", "the attack starts a battle")
+	var b := c.open_battle()
+	ok(b.player == 1 and b.ai.size() == 1 and b.ai[0].side == 0, "the computer leads the French")
+	ok(not b.groups.is_empty() and b.units.filter(func(r): return r.side == 1).size() > 5, "the player has regiments")
+	b.call_play(1, Playbook.of(1)[0], [])
+	ok(b.current_play(1) != null, "an Austrian disposition can be ordered")
+	b.end_play(1)
+	var copy := Battle.from_dict(b.to_dict())
+	ok(copy.player == 1, "a saved battle remembers the side")
+	b.concede(1)
+	ok(b.winner == 0, "leaving the field loses it")
+	var r := c.resolve(b)
+	ok(r.winner == 0 and not r.rows.is_empty() and r.rows[0].name in mine.regiments.map(func(x): return x.name), "the report lists our corps")
+	ok(mine.men() <= man and mine.at != "munich", "and it falls back")
+
+
+func test_every_austrian_order_can_be_carried_out() -> void:
+	var c := Campaign.begin("charles", 5, true, 1)
+	c.event = {}
+	var all := Orders.LIST.keys().filter(func(id): return Orders.LIST[id].get("side", 0) == 1)
+	ok(all.size() == 12 and range(3).all(func(k): return Orders.on(k, 1).size() == 4), "twelve orders on three roads")
+	ok(c.answer_order("au_munich", 1), "an order can be promised")
+	ok(not c.can_answer("inn"), "a French order cannot")
+	c.will[1] = 70.0
+	var will: float = c.will[1]
+	c.owner.munich = 1
+	c.check_orders()
+	ok("au_munich" in c.deeds and c.will[1] > will, "and a kept word lifts Austria")
+	for t in ["regensburg", "augsburg", "ulm", "udine", "innsbruck", "verona", "milan"]:
+		c.owner[t] = 1
+	for a in c.own_armies(1):
+		a.reforms = ["live_fire"]
+		a.at = a.home if a.at == "" else a.at
+		for r in a.regiments:
+			r.men = r.full
+			r.honors = ["Aspern"]
+	c.own_armies(1)[0].fight = {"week": 0, "won": true, "holding": true, "stood": true}
+	for i in 5:
+		c.check_orders()
+	ok(all.all(func(id): return id in c.deeds), "all of them: %s" % [c.deeds])
+	ok(c.own_armies(1).any(func(a): return a.regiments.any(func(r): return r.get("guard", false))), "a regiment of grenadiers")
+	ok(c.stragglers(1) < Campaign.begin("charles", 5, true, 1).stragglers(1) and c.stragglers(0) == Campaign.begin("friant", 5).stragglers(0), "state rewards help Austria alone")
+
+
+func test_austrian_events_can_all_be_answered() -> void:
+	var all := CampaignEvents.LIST.keys().filter(func(id): return CampaignEvents.LIST[id].get("side", 0) == 1)
+	for id in all:
+		for k in CampaignEvents.LIST[id].choices.size():
+			var c := Campaign.begin("charles", 11, true, 1)
+			c.decree[1] = {"id": "live_fire", "left": 2}
+			c.own_armies(1)[0].reforms = ["massed_guns"]
+			c.own_armies(1)[0].fight = {"week": 0, "won": true, "stood": true}
+			c.event = {"id": id, "army": 2, "reg": "1st Line", "court": "bavaria"}
+			ok(not "%" in CampaignEvents.text(c).replace("%%", ""), "%s has a whole text" % id)
+			CampaignEvents.answer(c, k)
+			ok(c.event.is_empty(), "%s takes answer %d" % [id, k])
+			if id == "au_envoy" and k == 0:
+				ok(c.result() == 1, "signing ends the war")
+	for s in 12:
+		for side in 2:
+			var c := Campaign.begin("charles" if side == 1 else "friant", s, true, side)
+			c.week = 3 + s
+			CampaignEvents.draw(c)
+			ok(c.event.is_empty() or CampaignEvents.LIST[c.event.id].get("side", 0) == side, "each side draws its own events")
+
+
+func test_austria_can_win_a_court_over() -> void:
+	var c := Campaign.begin("charles", 9, true, 1)
+	c.event = {}
+	var before := Courts.heading(c, "bavaria")
+	var will: float = c.will[1]
+	ok(Courts.block(c, "bavaria", "offer") == "" and Courts.act(c, "bavaria", "offer"), "an offer can be made")
+	ok(Courts.heading(c, "bavaria") < before and c.will[1] < will, "it lowers trust in France, at a price")
+	ok(not Courts.act(c, "bavaria", "offer"), "only once")
+	ok(Courts.act(c, "saxony", "silver") and not Courts.act(c, "saxony", "silver"), "silver needs a rest between chests")
+	ok(Courts.act(c, "saxony", "appeal") and not Courts.act(c, "saxony", "appeal"), "an appeal works once")
+	c.courts.saxony.trust = 1.0
+	for i in 8:
+		c.courts.saxony.trust = 1.0
+		Courts.week(c)
+	ok(c.courts.saxony.left and Courts.division(c, "saxony").side == 1, "a court without trust signs with Austria")
+	ok(Courts.division(c, "saxony") in c.side_armies(1) and Courts.words(c, "saxony").is_empty(), "and its division is ours")
+
+
+func test_austria_wins_and_loses() -> void:
+	var c := Campaign.begin("john", 2, true, 1)
+	c.will[0] = 0.0
+	ok(c.result() == 1 and "Paris" in c.ending(), "a tired France loses")
+	c = Campaign.begin("john", 2, true, 1)
+	c.week = Campaign.WEEKS
+	ok(c.result() == 1 and "never fell" in c.ending(), "Vienna held until the truce")
+	c.owner.vienna = 0
+	ok(c.result() == 0 and "dictates" in c.ending(), "or not")
+
+
+func test_an_austrian_campaign_is_saved() -> void:
+	var c := Campaign.begin("new_chief", 21, true, 1)
+	Courts.act(c, "wurttemberg", "offer")
+	var d := Campaign.from_dict(JSON.parse_string(JSON.stringify(c.to_dict())))
+	ok(d.player == 1 and d.chief.name == c.chief.name and d.courts.wurttemberg.offer, "side, commander and offers are kept")
+	ok(is_equal_approx(d.own_armies(1)[0].nation.get("order", 1.0), c.own_armies(1)[0].nation.get("order", 1.0)), "the commander still helps after a load")
+	var old := Campaign.begin("friant", 4).to_dict()
+	old.erase("player")
+	old.erase("chief")
+	for id in old.courts:
+		for k in ["offer", "paid", "stir", "stirred"]:
+			old.courts[id].erase(k)
+	var e := Campaign.from_dict(old)
+	Courts.week(e)
+	ok(e.player == 0, "an old save is a French campaign")
+
+
+func test_the_line_can_skirmish_once_the_third_rank_learns() -> void:
+	var c := Campaign.begin("charles", 8, true, 1)
+	var a: CampaignArmy = c.army_at("salzburg")
+	c.armies[0].at = "munich"
+	a.reforms = ["third_rank"]
+	c.march(a, "munich")
+	var b := c.open_battle()
+	ok(b.units.filter(func(r): return r.side == 1 and r.arm == Formations.Arm.LINE_INFANTRY).all(func(r): return Formations.Form.SKIRMISH in r.forms()), "white coats in open order")

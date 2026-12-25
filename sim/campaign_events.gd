@@ -8,22 +8,24 @@ extends RefCounted
 ## fact      true if the text rests on the record. docs/campaign.md has the sources.
 ##
 ## Effects:
-##   will, foe_will   change in the will to fight of France and Austria
-##   recruits         for the army named in the event        foe_recruits   for each Austrian army
+##   will, foe_will   change in the will to fight of the player's side and of the other
+##   own_recruits     for each army the player's state raised
+##   recruits         for the army named in the event        foe_recruits   for each enemy army
 ##   gain, thin       share of full strength that joins or leaves the army
 ##   xp               experience for the army               food           weeks the army lives off the country
 ##   rest             the army may not march this week      tired          its legs are tired
-##   take, lose       a town goes to France or to Austria, if no army stands in it
+##   take, lose       a town goes to the player or to the enemy, if no army of the other side stands in it
 ##   cut              [town, weeks] in which no wagons pass
 ##   odds             [chance, effects if it works, effects if not]
 ##   later            [weeks, effects]
-##   peace            the war ends in a French victory
+##   peace            the war ends in a victory for the player
 ##   reg              for the regiment named in the event: {xp, marks, eagle}. Marks are boons that stay for good.
 ##   then             [weeks, event] that follows for certain
 ##   delay            [side, weeks] added to the reform that side is working on
 ##   share            both French armies know what either knows      guard    the most honored regiment joins the Guard
 ##   trust            {court: points}, "it" for the court in the event     promise   a court gets its prize promised
 ##   grant            a reform the French can drill     spread   the other French army learns a reform of this one
+## side      1 for an event of the Austrian campaign
 ## A text may use %s once. "names" says what stands there: the general, the town, the army, the regiment, the reform or the court.
 ## hot       it follows from the last week, so it comes before the others
 
@@ -198,11 +200,169 @@ const LIST := {
 		"choices": [
 			["Name it in the first line", "The court trusts you more. France loses 2 will, because Paris likes French heroes.", {"trust": {"it": 12}, "will": -2}],
 			["Print it as it stands", "France gains 2 will. The court trusts you less.", {"will": 2, "trust": {"it": -8}}]]},
+
+	# --- Austria. The player leads the white coats, so "will" is Austria's here. ---
+	"au_tyrol": {"side": 1, "title": "An innkeeper asks for powder", "chance": 1.0, "fact": true,
+		"text": "The Tyrol has risen against its Bavarian masters. Andreas Hofer, an innkeeper with a great black beard, leads the peasants. He asks for powder, officers and one kind word from the Emperor.",
+		"choices": [
+			["Send powder and officers", "Prince Hohenzollern's corps gives up 200 recruits. Innsbruck comes over to you, and the Tyrol stays armed.", {"recruits": -200, "take": "innsbruck", "trust": {"bavaria": -5}}],
+			["Send the kind word", "Half the time, Innsbruck comes over to you.", {"odds": [0.5, {"take": "innsbruck"}, {}]}],
+			["Tell him to wait", "Bavaria trusts Napoleon less, because you could have done worse. Austria loses 2 will.", {"will": -2, "trust": {"bavaria": -10}}]]},
+	"au_landwehr": {"side": 1, "title": "Bakers with muskets", "chance": 0.7, "fact": true,
+		"text": "The Landwehr is drilling in every market square. The men are willing. Some of the muskets are older than the men.",
+		"choices": [
+			["Send them to the corps", "Each of your corps gets 150 recruits. Austria loses 3 will, because the shops are empty.", {"own_recruits": 150, "will": -3}],
+			["Drill them first", "In three weeks each corps gets 170 recruits.", {"later": [3, {"own_recruits": 170}]}],
+			["Send them home for the harvest", "Austria gains 4 will.", {"will": 4}]]},
+	"au_appeal": {"side": 1, "title": "Words for the Germans", "chance": 0.8, "fact": true,
+		"text": "Archduke Charles has written an address. It speaks of freedom, and it speaks to all Germans. The printer asks how many copies you want.",
+		"choices": [
+			["Send it to every village", "All three German courts trust Napoleon less. Austria loses 2 will, because kings dislike such words.", {"trust": {"bavaria": -6, "wurttemberg": -6, "saxony": -6}, "will": -2}],
+			["Read it to the army", "This corps learns a little, and Austria gains 2 will.", {"xp": 0.02, "will": 2}]]},
+	"au_silver": {"side": 1, "title": "Chests from London", "chance": 0.8, "fact": true,
+		"text": "The first British silver has arrived. It is less than London promised and more than Vienna feared. Everyone at court has an idea for it.",
+		"choices": [
+			["Pay the army", "Each of your corps gets 100 recruits.", {"own_recruits": 100}],
+			["Pay the ministers of our neighbors", "All three German courts trust Napoleon less.", {"trust": {"bavaria": -5, "wurttemberg": -9, "saxony": -5}}],
+			["Pay the bankers", "Austria gains 4 will.", {"will": 4}]]},
+	"au_brothers": {"side": 1, "title": "The Emperor's brother", "chance": 0.7, "fact": false,
+		"text": "The generals want to stop and reform. The ministers want to press on. The Emperor Francis has listened to both and agreed with each of them.",
+		"choices": [
+			["Side with the generals", "The army learns a little. Austria loses 3 will.", {"xp": 0.03, "will": -3}],
+			["Side with the ministers", "Austria gains 3 will. This corps is tired this week.", {"will": 3, "tired": 1}]]},
+	"au_farms": {"side": 1, "title": "The flour is late", "chance": 0.8, "names": "general", "fact": false,
+		"text": "The wagons are stuck two days behind, as usual. The men of %s have started to look at other people's cows.",
+		"choices": [
+			["Take the cows", "The corps eats for two weeks. France gains 3 will.", {"food": 2, "foe_will": 3}],
+			["Pay in paper money", "The corps eats for two weeks. Austria loses 3 will, because everyone knows what the paper is worth.", {"food": 2, "will": -3}],
+			["Tell them to be patient", "The corps stays hungry. It learns order.", {"thin": 0.02, "xp": 0.03}]]},
+	"au_wounded": {"side": 1, "title": "The monastery", "chance": 0.6, "names": "general", "fact": false,
+		"text": "The monks have given up their library to the wounded. General %s has been asked to stay a week and guard the road.",
+		"choices": [
+			["Guard the road", "The corps may not march this week. Many wounded return to the ranks.", {"rest": 1, "gain": 0.07}],
+			["Thank the monks and go", "Nothing changes on the map.", {}]]},
+	"au_rain": {"side": 1, "title": "Rain", "chance": 0.45, "names": "town", "fact": false,
+		"text": "The rain has found every hole in every tent. The roads round %s have gone under.",
+		"choices": [
+			["Wait for dry roads", "The corps may not march this week. The men rest.", {"rest": 1, "xp": 0.01}],
+			["March in the mud", "The corps is tired this week, and loses 2 men in 100.", {"tired": 1, "thin": 0.02}]]},
+	"au_schill": {"side": 1, "title": "Hussars from Berlin", "chance": 1.0, "fact": true,
+		"text": "A Prussian major named Schill has ridden out of Berlin with his hussars, to start a war that his king does not want. He has sent you a letter. It is mostly exclamation marks.",
+		"choices": [
+			["Praise him in every newspaper", "France loses 4 will. Prussia is offended, and Austria loses 1.", {"foe_will": -4, "will": -1}],
+			["Send him an officer", "One time in three, North Germany stirs and France loses 9 will. If not, nothing comes of it.", {"odds": [0.33, {"foe_will": -9}, {}]}]]},
+	"au_hungary": {"side": 1, "title": "The nobles of Hungary", "chance": 0.8, "fact": true,
+		"text": "The Hungarian nobles have mounted for the Emperor, as the old law asks. They have splendid hats. They have not all brought the same kind of sword.",
+		"choices": [
+			["Send them to the front", "Each of your corps gets 180 recruits. They are proud and raw, and this corps loses a little experience.", {"own_recruits": 180, "xp": -0.03}],
+			["Let them guard the depots", "Austria gains 4 will.", {"will": 4}]]},
+	"au_court": {"side": 1, "title": "Carriages at night", "chance": 1.0, "fact": false,
+		"text": "The French are two marches from Vienna. The court is packing. Forty carriages stand in the yard of the Hofburg, and somebody has asked for forty more.",
+		"choices": [
+			["Let them go quietly", "Austria loses 3 will.", {"will": -3}],
+			["Ask the Emperor to stay", "Half the time he does, and Austria gains 6 will. If not, it loses 7.", {"odds": [0.5, {"will": 6}, {"will": -7}]}],
+			["Take the horses for the guns", "The corps gets 150 recruits and good teams. Austria loses 6 will.", {"recruits": 150, "will": -6}]]},
+	"au_lost_vienna": {"side": 1, "title": "Shells over Vienna", "chance": 1.0, "fact": true,
+		"text": "French howitzers fired on the city at night, and the city gave up. Old Haydn told his servants not to be afraid. The army is still in the field.",
+		"choices": [
+			["Tell the army the truth", "Austria loses 2 will. The army is angry, and learns.", {"will": -2, "xp": 0.03}],
+			["Say that a city is only a city", "Half the time people believe it, and Austria gains 5 will. If not, it loses 5.", {"odds": [0.5, {"will": 5}, {"will": -5}]}]]},
+	"au_pope": {"side": 1, "title": "News from Rome", "chance": 0.8, "fact": true,
+		"text": "The Pope has cast Napoleon out of the Church. The news has crossed the Alps in a monk's shoe.",
+		"choices": [
+			["Have it read from every pulpit", "France loses 5 will. Bavaria trusts Napoleon less.", {"foe_will": -5, "trust": {"bavaria": -6}}],
+			["Leave God out of it", "Austria gains 2 will.", {"will": 2}]]},
+	"au_russia": {"side": 1, "title": "The polite Russians", "chance": 0.7, "fact": true,
+		"text": "Russia is at war with you, on paper. Its army has crossed the border of Galicia. Its general has sent a note to say where he will not be next week.",
+		"choices": [
+			["Leave one regiment to watch", "Each of your corps gets 80 recruits from the east.", {"own_recruits": 80}],
+			["Move the whole reserve west", "Two times in three, each corps gets 200 recruits. If not, Austria loses 6 will.", {"odds": [0.67, {"own_recruits": 200}, {"will": -6}]}]]},
+	"au_ships": {"side": 1, "title": "Sails in the Channel", "chance": 0.8, "fact": true,
+		"text": "London is loading an army onto ships. It will land on the Dutch coast, they say, and it will be the greatest fleet England ever sent out. They have been saying so since May.",
+		"choices": [
+			["Tell the world it has sailed", "Half the time, France loses 8 will. If not, Austria loses 4.", {"odds": [0.5, {"foe_will": -8}, {"will": -4}]}],
+			["Write to London again", "Austria gains 2 will.", {"will": 2}]]},
+	"au_envoy": {"side": 1, "title": "A marshal under a white flag", "chance": 1.0, "fact": false,
+		"text": "A French marshal has ridden in with a white flag and very clean boots. Napoleon offers peace. You keep all that is yours, and he goes home.",
+		"choices": [
+			["Sign", "The war ends now, and Austria has won.", {"peace": true}],
+			["Ask for the Tyrol and Venice", "Half the time, France loses 12 will. If not, it gains 8.", {"odds": [0.5, {"foe_will": -12}, {"foe_will": 8}]}],
+			["Admire his boots and send him back", "Austria loses 3 will. The fighting goes on.", {"will": -3}]]},
+	"au_cross": {"side": 1, "title": "The Order of Maria Theresa", "chance": 0.8, "hot": true, "names": "regiment", "fact": false,
+		"text": "The whole corps saw what the %s did. The Order of Maria Theresa rewards officers who did well without being told to. The colonel swears that nobody told him anything.",
+		"choices": [
+			["Give him the cross", "Losses will shake this regiment 8% less, for good.", {"reg": {"marks": {"nerve": 0.92}}}],
+			["Ask him to teach the others", "The whole corps learns.", {"xp": 0.03}],
+			["Hold a parade in Vienna", "Austria gains 4 will.", {"will": 4}]]},
+	"au_flag": {"side": 1, "title": "The flag of Zach", "chance": 0.9, "hot": true, "names": "general", "fact": false,
+		"text": "The line was breaking when somebody took up a flag and walked forward with it. By evening the whole army said it was the commander himself. General %s asks what he should write.",
+		"choices": [
+			["Write that it was the commander", "Austria gains 5 will.", {"will": 5}],
+			["Write that it was the men", "The corps learns, and it will not forget.", {"xp": 0.04}]]},
+	"au_old_guard": {"side": 1, "title": "The old generals", "chance": 0.45, "hot": true, "names": "reform", "fact": false,
+		"text": "Three generals with ninety years of service between them have read about the new reform: %s. They have asked to see the Emperor.",
+		"choices": [
+			["Insist", "The reform goes on. Austria loses 2 will.", {"will": -2}],
+			["Form a committee", "The reform takes two weeks more. Austria gains 2 will.", {"delay": [1, 2], "will": 2}],
+			["Let them see a doctor instead", "The reform is ready one week sooner. This corps loses some experience.", {"delay": [1, -1], "xp": -0.03}]]},
+	"au_proof": {"side": 1, "title": "The new drill works", "chance": 0.8, "hot": true, "names": "army", "fact": false,
+		"text": "%s has won with its new drill. The other corps have sent officers to watch. They pretend that they came for the coffee.",
+		"choices": [
+			["Lend them the drill sergeants", "One other corps learns one of these reforms at once.", {"spread": true, "xp": -0.01}],
+			["Tell the newspapers", "Austria gains 3 will.", {"will": 3}]]},
+	"au_signed": {"side": 1, "title": "A king changes sides", "chance": 0.0, "names": "court", "fact": false,
+		"text": "The envoy of %s has come by the back stairs. His king has signed. The division that marched against you last week now asks where you would like it to stand.",
+		"choices": [
+			["Welcome them", "Its division is yours to lead. If France recovers, the court may go back.", {}]]},
 }
 
 
 static func _can(c: Campaign, id: String) -> int:
+	if LIST[id].get("side", 0) != c.player:
+		return -1
+	var lead := c.armies.find(c.own_armies(c.player)[0])
+	var up: bool = c.armies[lead].at != ""
 	match id:
+		"au_tyrol":
+			return lead if up and c.owner.innsbruck == 0 and c.army_at("innsbruck") == null else -1
+		"au_landwehr":
+			return lead if c.week >= 1 else -1
+		"au_appeal":
+			return lead if up and c.week <= 4 and not c.courts.is_empty() else -1
+		"au_silver":
+			return lead if c.week >= 2 and not c.courts.is_empty() else -1
+		"au_brothers":
+			return lead if up and c.week >= 3 else -1
+		"au_farms":
+			return _first(c, func(a): return a.hungry > 0)
+		"au_wounded":
+			return _first(c, func(a): return a.at != "" and a.strength() < 0.75 and a.regiments.any(func(r): return not r.last.is_empty() and r.last.lost > 60))
+		"au_rain":
+			return _first(c, func(a): return a.at != "" and a.tired == 0) if c.week in [1, 2, 3, 8, 9] else -1
+		"au_schill":
+			return lead if c.week >= 3 and c.week <= 6 else -1
+		"au_hungary":
+			return lead if c.week >= 6 else -1
+		"au_court":
+			return _first(c, func(a): return a.at != "") if c.owner.vienna == 1 and c.side_armies(0).any(func(a): return a.at != "" and Campaign.distance(a.at, "vienna") <= 2) else -1
+		"au_lost_vienna":
+			return _first(c, func(a): return a.at != "") if c.owner.vienna == 0 else -1
+		"au_pope":
+			return lead if c.week >= 9 else -1
+		"au_russia":
+			return lead if c.week >= 8 else -1
+		"au_ships":
+			return lead if c.week >= 11 else -1
+		"au_envoy":
+			return lead if c.will[0] <= 30.0 and c.will[0] > 0.0 else -1
+		"au_cross":
+			return _first(c, func(a): return _fresh(c, a, true) and _regiment(a, "cross") != "")
+		"au_flag":
+			return _first(c, func(a): return _fresh(c, a, true) and a.fight.get("stood", false))
+		"au_old_guard":
+			return lead if not c.decree[1].is_empty() and up else -1
+		"au_proof":
+			return _first(c, func(a): return _fresh(c, a, true) and _to_spread(c, a) != "")
 		"tyrol":
 			return 0 if c.week >= 1 and c.owner.innsbruck == 0 and c.army_at("innsbruck") == null else -1
 		"class_1810":
@@ -284,7 +444,7 @@ static func _first_ally(c: Campaign, id: String, fits: Callable) -> int:
 
 static func _first(c: Campaign, fits: Callable) -> int:
 	for i in c.armies.size():
-		if c.armies[i].side == 0 and c.armies[i].court == "" and fits.call(c.armies[i]):
+		if c.armies[i].side == c.player and c.armies[i].court == "" and fits.call(c.armies[i]):
 			return i
 	return -1
 
@@ -316,9 +476,9 @@ static func _regiment(a: CampaignArmy, id: String) -> String:
 	return best
 
 
-## A reform this army has drilled and the other French army has not, though it could.
+## A reform this army has drilled and another army of its state has not, though it could.
 static func _to_spread(c: Campaign, a: CampaignArmy) -> String:
-	for o in c.own_armies(0):
+	for o in c.own_armies(c.player):
 		if o != a:
 			for id in a.reforms:
 				if not id in o.reforms:
@@ -348,7 +508,7 @@ static func draw(c: Campaign) -> void:
 	for id in hot + rest:
 		var i := _can(c, id)
 		if i >= 0 and c.rng.randf() < LIST[id].chance:
-			c.event = {"id": id, "army": i, "reg": _regiment(c.armies[i], id)}
+			c.event = {"id": id, "army": i, "reg": _regiment(c.armies[i], id.trim_prefix("au_"))}
 			c.seen.append(id)
 			return
 
@@ -368,7 +528,7 @@ static func text(c: Campaign) -> String:
 		"regiment":
 			return e.text % c.event.get("reg", a.regiments[0].name)
 		"reform":
-			return e.text % Reforms.LIST[c.decree[0].get("id", "officers")].name
+			return e.text % Reforms.LIST[c.decree[c.player].get("id", Reforms.of(c.player)[0])].name
 	return e.text
 
 
@@ -385,7 +545,7 @@ static func apply(c: Campaign, fx: Dictionary, a: CampaignArmy, reg := "") -> St
 		var v = fx[k]
 		match k:
 			"will", "foe_will":
-				var side := 0 if k == "will" else 1
+				var side := c.player if k == "will" else 1 - c.player
 				c.shift_will(side, v)
 				said.append("%s %s %d will." % [["France", "Austria"][side], "gains" if v > 0 else "loses", absi(v)])
 			"recruits":
@@ -398,11 +558,17 @@ static func apply(c: Campaign, fx: Dictionary, a: CampaignArmy, reg := "") -> St
 					a.thin(float(n - v) / maxi(1, a.men()))
 				said.append("%s %s %d %s." % [a.title, "gets" if v > 0 else "gives up", absi(v), "recruits" if v > 0 else "men"])
 			"foe_recruits":
-				for x in c.side_armies(1):
+				for x in c.side_armies(1 - c.player):
 					x.unplan()
 					x.recruits = maxi(0, x.recruits + v)
 					x.share_out()
-				said.append("Each Austrian army %s %d recruits." % ["gets" if v > 0 else "loses", absi(v)])
+				said.append("Each %s army %s %d recruits." % [Campaign.OF[1 - c.player], "gets" if v > 0 else "loses", absi(v)])
+			"own_recruits":
+				for x in c.own_armies(c.player):
+					x.unplan()
+					x.recruits = maxi(0, x.recruits + v)
+					x.share_out()
+				said.append("Each of your %s gets %d recruits." % [["armies", "corps"][c.player], v])
 			"gain":
 				for r in a.regiments:
 					r.men = mini(r.full, r.men + int(r.full * v))
@@ -416,7 +582,7 @@ static func apply(c: Campaign, fx: Dictionary, a: CampaignArmy, reg := "") -> St
 					var id: String = a.court if k2 == "it" else k2
 					if c.courts.has(id) and not c.courts[id].left:
 						Courts.remember(c, id, v[k2])
-						said.append("%s trusts you %s." % [Courts.LIST[id].name, "more" if v[k2] > 0 else "less"])
+						said.append(("%s trusts you %s." if c.player == 0 else "%s trusts Napoleon %s.") % [Courts.LIST[id].name, "more" if v[k2] > 0 else "less"])
 			"promise":
 				if c.courts.has(v):
 					Courts.act(c, v, "promise")
@@ -433,11 +599,11 @@ static func apply(c: Campaign, fx: Dictionary, a: CampaignArmy, reg := "") -> St
 			"tired":
 				a.tired = maxi(a.tired, v)
 			"take", "lose":
-				var side := 0 if k == "take" else 1
+				var side := c.player if k == "take" else 1 - c.player
 				var there := c.army_at(v)
 				if c.owner[v] != side and (there == null or there.side == side):
 					c.take(v, side)
-					said.append("%s is in %s hands." % [Campaign.TOWNS[v].name, ["French", "Austrian"][side]])
+					said.append("%s is in %s hands." % [Campaign.TOWNS[v].name, Campaign.OF[side]])
 					c._tell(said[-1], v)
 			"cut":
 				c.cut[v[0]] = v[1]
@@ -467,10 +633,11 @@ static func apply(c: Campaign, fx: Dictionary, a: CampaignArmy, reg := "") -> St
 				said.append("%s: your armies can now drill it." % Reforms.LIST[v].name)
 			"spread":
 				var id := _to_spread(c, a)
-				for o in c.own_armies(0):
-					if o != a and id != "":
+				for o in c.own_armies(c.player):
+					if o != a and id != "" and not id in o.reforms:
 						o.reforms.append(id)
 						said.append("%s has learned: %s." % [o.title, Reforms.LIST[id].name])
+						break
 			"share":
 				var two := c.own_armies(0)
 				for i in 2:
@@ -479,12 +646,12 @@ static func apply(c: Campaign, fx: Dictionary, a: CampaignArmy, reg := "") -> St
 							two[i].reforms.append(id)
 			"guard":
 				var best := {}
-				for x in c.own_armies(0):
+				for x in c.own_armies(c.player):
 					for r in x.regiments:
 						if best.is_empty() or r.honors.size() * 100000 + r.kills > best.honors.size() * 100000 + best.kills:
 							best = r
 				best.guard = true
 				best.marks = Leaders.join(best.get("marks", {}), {"steel": 1.10, "nerve": 0.88})
 			"peace":
-				c.seen.append("peace")
+				c.seen.append(["peace", "peace_1"][c.player])
 	return " ".join(said).strip_edges()

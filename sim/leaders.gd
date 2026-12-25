@@ -64,12 +64,24 @@ const AUSTRIANS := {
 
 const FAMILY := ["Morel", "Garnier", "Lefort", "Chauvin", "Marchais", "Delorme", "Fabvier", "Rousselot", "Tessier", "Boyeldieu", "Carlier", "Vasseur", "Duhamel", "Picard", "Lacombe", "Barrois", "Gauthrin", "Hulot", "Perrin", "Sicard", "Tavernier", "Collin", "Royer", "Maillard", "Desnoyers", "Courtois", "Bessard", "Aubry", "Lemoine", "Pascal"]
 
+const FAMILY_AUSTRIA := ["Hartmann", "Weber", "Kinsky", "Novak", "Szabo", "Lehmann", "Radic", "Wagner", "Horvath", "Steiner", "Kolar", "Berger", "Molnar", "Pichler", "Dvorak", "Haller", "Petrovic", "Lang", "Farkas", "Auer", "Benda", "Riedl", "Kovacs", "Winkler", "Hruska", "Egger", "Vukovic", "Seidl", "Balogh", "Moser", "Sedlak", "Thurn", "Kern", "Baranyi", "Fuchs", "Marek", "Gruber", "Toth", "Zeller", "Pokorny", "Brandt", "Varga", "Kaiser", "Havel", "Lorenz", "Nemeth", "Ritter", "Simic", "Vogl", "Zich"]
+
+## Who commands all Austrian corps, if the player leads Austria. The effects touch five corps, so they are small.
+const CHIEFS := {
+	"charles": {"name": "Archduke Charles", "text": "He rebuilt the army after 1805, and he did not want this war. At Aspern he will be the first to beat Napoleon in a great battle.",
+		"traits": [["The reformer", "Broken order returns sooner in every corps.", {"order": 1.10}], ["Careful of his men", "Losses shake every corps a little less.", {"nerve": 0.97}]]},
+	"john": {"name": "Archduke John", "text": "He is 27 and pressed for war. He won at Sacile in April 1809. He knows the Tyrol better than any general.",
+		"traits": [["Presses on", "Every corps marches a little faster.", {"march": 1.03}], ["Friend of the militia", "Every corps tires more slowly.", {"wind": 0.94}]]},
+	"new_chief": {"name": "", "text": "An invented general from an old family. Chance gives him two traits.", "traits": []},
+}
+
 
 ## An invented colonel for a regiment. "taken" holds the family names in use.
-static func colonel(rng: RandomNumberGenerator, arm: int, taken: Array) -> Dictionary:
-	var names := FAMILY.filter(func(n): return not n in taken)
+static func colonel(rng: RandomNumberGenerator, arm: int, taken: Array, house := 0) -> Dictionary:
+	var all := FAMILY if house == 0 else FAMILY_AUSTRIA
+	var names := all.filter(func(n): return not n in taken)
 	if names.is_empty():
-		names = FAMILY.duplicate()
+		names = all.duplicate()
 	var fit := TRAITS.keys().filter(func(t): return not arm in TRAITS[t].get("not", []))
 	return {"name": names[rng.randi() % names.size()], "trait": fit[rng.randi() % fit.size()], "battles": 0, "out": false}
 
@@ -88,6 +100,22 @@ static func general(id: String, rng: RandomNumberGenerator) -> Dictionary:
 			for k in TRAITS[t].boons:
 				soft[k] = 1.0 + (TRAITS[t].boons[k] - 1.0) * 0.7
 			g.traits.append([TRAITS[t].name, TRAITS[t].text.replace("The regiment", "The division"), soft])
+	return g
+
+
+## The commander of all Austrian corps: name, text, traits as [name, effect, boons].
+static func chief(id: String, rng: RandomNumberGenerator) -> Dictionary:
+	var g: Dictionary = CHIEFS[id].duplicate(true)
+	g.id = id
+	if g.traits.is_empty():
+		g.name = "Count " + FAMILY_AUSTRIA[rng.randi() % FAMILY_AUSTRIA.size()]
+		var pool := TRAITS.keys().filter(func(t): return t != "front" and t != "aim")
+		for i in 2:
+			var t: String = pool.pop_at(rng.randi() % pool.size())
+			var soft := {}
+			for k in TRAITS[t].boons:
+				soft[k] = 1.0 + (TRAITS[t].boons[k] - 1.0) * 0.5
+			g.traits.append([TRAITS[t].name, TRAITS[t].text.replace("The regiment", "Every corps").replace("the regiment", "every corps"), soft])
 	return g
 
 

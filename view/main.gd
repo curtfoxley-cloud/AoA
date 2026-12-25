@@ -178,8 +178,11 @@ func _load_battle(b: Battle) -> void:
 	troops.build(b, field)
 	marks.field = field
 	hud.new_battle()
-	focus = Vector2(800, 850)
-	yaw = 0.0
+	# The view opens just ahead of the player's own line. The Austrians start in the north, so their commander looks south.
+	var mine := b.units.filter(func(r): return r.side == b.player)
+	var line: float = mine.reduce(func(n, r): return n + r.pos.y, 0.0) / maxi(1, mine.size())
+	focus = Vector2(800, line + (-65.0 if b.player == 0 else 65.0))
+	yaw = 0.0 if b.player == 0 else PI
 	zoom = 170.0
 	paused = true
 	fast_lock = false
@@ -201,7 +204,7 @@ func _title() -> void:
 	if not OS.has_feature("web"):
 		c.append(["quit", "Quit"])
 	hud.open_menu("The Age of Armies", [
-		"In the campaign you lead two French armies across the map, week by week, and fight their battles. In the short war you lead one division through five battles.",
+		"In the campaign you lead France or Austria across the map, week by week, and fight the battles. In the short war you lead one French division through five battles.",
 		"An army breaks when only 35% of its men are left in the fight. It breaks sooner if the enemy holds more key ground. Hold all of it for five minutes and you win."], c)
 
 
@@ -235,12 +238,13 @@ func _menu_choice(what: String) -> void:
 		return
 	if what.begins_with("history:"):
 		var id := what.trim_prefix("history:")
-		hud.open_history(History.FIELDS[id].title, History.field(id), ["field:" + id, "To the battle"])
+		hud.open_history(History.FIELDS[id].title, History.field(id), ["field:%s:0" % id, "Lead the French"], ["field:%s:1" % id, "Lead the Austrians"])
 		return
 	if what.begins_with("field:"):
 		war = null
 		SaveGame.clear()
-		_load_battle(Scenarios.start(what.trim_prefix("field:"), int(Time.get_unix_time_from_system())))
+		var f := what.split(":")
+		_load_battle(Scenarios.start(f[1], int(Time.get_unix_time_from_system()), false, int(f[2])))
 		_begin()
 		return
 	match what:
@@ -272,20 +276,20 @@ func _open_plays() -> void:
 	paused = true
 	_started = true
 	charge_armed = false
-	var c := battle.current_play(0)
+	var c := battle.current_play(battle.player)
 	var who := "The whole army takes part. An order of yours takes a regiment out of the %s." % Playbook.ONE
 	if selection().size() >= 2:
 		who = "The %d regiments you picked take part. An order of yours takes one out of the %s." % [selection().size(), Playbook.ONE]
-	hud.open_plays(Playbook.of(0), battle.suggest_play(0), c.play if c else "", who)
+	hud.open_plays(Playbook.of(battle.player), battle.suggest_play(battle.player), c.play if c else "", who)
 
 
 func _call_play(id: String) -> void:
 	if id == "":
-		battle.end_play(0)
+		battle.end_play(battle.player)
 		hud.say("The %s is over. Your regiments wait for orders." % Playbook.ONE, Palette.FRANCE)
 	else:
 		var sel := selection()
-		battle.call_play(0, id, sel.map(func(r): return r.id) if sel.size() >= 2 else [])
+		battle.call_play(battle.player, id, sel.map(func(r): return r.id) if sel.size() >= 2 else [])
 		hud.say("Orders sent: %s." % Playbook.read(id).name, Palette.FRANCE)
 		selected.clear()
 	sound.play("order")
@@ -366,7 +370,7 @@ func _war_choice(what: String) -> void:
 			hud.open_menu("Leave the field?", ["You lose this battle. The men you still have march away with you."], [["resume", "Fight on"], ["war:yield", "Leave the field"]])
 		"yield":
 			_started = true
-			battle.concede(0)
+			battle.concede(battle.player)
 			hud.close_menu()
 		"menu":
 			_save_camp()
@@ -389,6 +393,24 @@ func _choose_general(for_campaign: bool) -> void:
 	if for_campaign:
 		lines.push_front("He leads one of your two armies. Broussier takes the Army of Italy, unless you choose him. Then he serves beside Saint-Hilaire.")
 	hud.open_menu("Choose your general", lines, c + [["title", "Back"]])
+
+
+func _choose_side() -> void:
+	hud.open_menu("Whom will you lead?", [
+		"France. Two armies, three German allies and little time. Break Austria's will before the truce, or hold Vienna when it comes.",
+		"Austria. Five corps, the first move and an empire to defend. Break France's will, or keep Vienna until the truce. The German kings may be won over."],
+		[["campaign:side:0", "Lead France"], ["campaign:side:1", "Lead Austria"], ["title", "Back"]])
+
+
+func _choose_chief() -> void:
+	var lines := ["He commands all five corps. His traits touch every regiment."]
+	var c := []
+	for id in Leaders.CHIEFS:
+		var g: Dictionary = Leaders.CHIEFS[id]
+		lines.append("%s%s%s" % [g.name + ". " if g.name != "" else "", g.text, " " + " ".join(g.traits.map(func(t): return "%s: %s" % [t[0], t[1].left(1).to_lower() + t[1].substr(1)]))])
+		c.append(["campaign:chief:" + id, g.name if g.name != "" else "An invented general"])
+	hud.open_menu("Choose your commander", lines, c + [["campaign:new:yes", "Back"]])
+	hud.back_choice = "campaign:new:yes"
 
 
 ## Whose camp is open: the division of the short war, or an army of the campaign.
@@ -427,7 +449,7 @@ func _finish_war_battle() -> void:
 		SaveGame.clear(SaveGame.WAR_PATH)
 	else:
 		_save_camp()
-	var title := "Victory" if battle.winner == 0 else "Defeat"
+	var title := "Victory" if battle.winner == battle.player else "Defeat"
 	var lines := [_why(), "French losses: %d. Austrian losses: %d. The war stands at %d to %d." % [battle.losses(0), battle.losses(1), war.wins, war.defeats]]
 	if over >= 0:
 		title = "The war is won" if over == 0 else "The war is lost"
@@ -452,21 +474,29 @@ func _save_campaign(with: Battle = null) -> void:
 		hud.say("The campaign could not be saved.", Palette.BAD)
 
 
-func _new_campaign(general_id: String) -> void:
-	campaign = Campaign.begin(general_id, int(Time.get_unix_time_from_system()))
+func _new_campaign(general_id: String, side := 0) -> void:
+	campaign = Campaign.begin(general_id, int(Time.get_unix_time_from_system()), true, side)
 	if general_id == "new_man":
 		_offer.erase("campaign")
 		campaign.armies[0].general = _offer
 	_save_campaign()
-	map.chosen = 0
+	map.chosen = 0 if side == 0 else 2
 	_to_map()
-	var lines := ["It is 10 April 1809. Austria has gone to war while the Emperor's best troops are in Spain. You lead two French armies. Bavaria, Württemberg and Saxony each lend you a division. Five Austrian corps stand against you.",
+	var lines := _austrian_plan() if side == 1 else ["It is 10 April 1809. Austria has gone to war while the Emperor's best troops are in Spain. You lead two French armies. Bavaria, Württemberg and Saxony each lend you a division. Five Austrian corps stand against you.",
 		"Break Austria's will to fight before the truce at the end of July. Battles won and towns taken wear it down. Vienna counts most.",
 		"If the truce comes first, you win only if you hold Vienna, or if Austria's will is below %d." % Campaign.TRUCE,
 		"Wagons bring food and recruits along the blue roads. They reach four roads from a depot. Build new depots as you advance."]
 	if input_kind == Controls.Kind.TOUCH:
 		lines.append("Tap a town to see what a march there would mean. Tap it again to march.")
 	hud.open_menu("The campaign of 1809", lines, [["campaign:map", "To the map"], ["campaign:history", "What led to this war"]])
+
+
+func _austrian_plan() -> Array:
+	return ["It is 10 April 1809. Napoleon's best troops are in Spain, and Austria strikes first. %s commands five corps. Two French armies and three German divisions stand against you." % campaign.chief.name,
+		"Break France's will to fight before the truce at the end of July. Battles won and towns taken wear it down.",
+		"If the truce comes first, you win if you still hold Vienna and Austria's will is %d or more." % Campaign.TRUCE,
+		"Bavaria, Württemberg and Saxony march with Napoleon, for now. Open Courts to work on them.",
+		"Wagons bring food and recruits along the bright roads. They reach four roads from a depot. Build new depots as you advance."]
 
 
 func _to_map() -> void:
@@ -511,8 +541,13 @@ func _map_wants(what: String) -> void:
 			hud.open_menu(e.title, [CampaignEvents.text(campaign)], c, [], 0.4, true)
 		"over":
 			SaveGame.clear(SaveGame.CAMPAIGN_PATH)
-			hud.open_menu("The war is won" if campaign.result() == 0 else "The war is lost", [campaign.ending(), campaign.date() + ". France's will to fight stands at %d, Austria's at %d." % [ceili(campaign.will[0]), ceili(campaign.will[1])]],
+			hud.open_menu("The war is won" if campaign.result() == campaign.player else "The war is lost", [campaign.ending(), campaign.date() + ". France's will to fight stands at %d, Austria's at %d." % [ceili(campaign.will[0]), ceili(campaign.will[1])]],
 				[["campaign:end", "The story of the war"], ["title", "Title"]], [], 1.0)
+
+
+## The country the player leads on the map.
+func _land() -> String:
+	return Campaign.LAND[campaign.player]
 
 
 ## One order in full, with the three answers.
@@ -529,8 +564,8 @@ func _order_sheet(id: String) -> void:
 		for how in 2:
 			var due := campaign.week + Orders.weeks(id, how)
 			c.append(["campaign:answer_order:%s:%d" % [id, how], ["Obey", "Promise it sooner"][how],
-				"By %s. Kept, France gains %d will. Broken, it loses %d." % [campaign.date(due).trim_suffix(" 1809"), Orders.KEPT[how], Orders.BROKEN[how]]])
-		c.append(["campaign:answer_order:%s:2" % id, "Refuse", "France loses %d will. No reward, but the next order opens." % Orders.REFUSE])
+				"By %s. Kept, %s gains %d will. Broken, it loses %d." % [campaign.date(due).trim_suffix(" 1809"), _land(), Orders.KEPT[how], Orders.BROKEN[how]]])
+		c.append(["campaign:answer_order:%s:2" % id, "Refuse", "%s loses %d will. No reward, but the next order opens." % [_land(), Orders.REFUSE]])
 	elif s == "promised":
 		lines.append("You promised it by %s." % campaign.date(campaign.promises[id].due))
 	elif s == "sealed":
@@ -542,32 +577,37 @@ func _order_sheet(id: String) -> void:
 	hud.back_choice = "campaign:orders:" + id
 
 
-## The title of an enemy division that once fought for France, or "".
-static func foe_court(c: Campaign) -> String:
-	var foe: CampaignArmy = c.defender() if c.defender().side == 1 else c.attacker()
-	return "" if foe.court == "" else foe.title
+## The name of the enemy in the battle that waits: "the Austrians", or the name of a German division.
+static func foe_name(c: Campaign) -> String:
+	var foe: CampaignArmy = c.defender() if c.defender().side != c.player else c.attacker()
+	return "the " + Campaign.MEN[foe.side] if foe.court == "" else foe.named()
 
 
 ## What the player can say to one court.
 func _court_sheet(id: String) -> void:
 	var l: Dictionary = Courts.LIST[id]
 	var s: Dictionary = campaign.courts[id]
-	var lines := ["%s By treaty it owes the Emperor %s men." % [l.text, Courts.thousands(l.owed)], l.wants]
+	var lines := ["%s By treaty it owes the Emperor %s men." % [l.text, Courts.thousands(l.owed)], l.wants if campaign.player == 0 else Courts.WANTS[id]]
 	var c := []
 	var no := []
-	for what in ["back"] if s.left else ["promise", "letter", "threat"]:
+	for what in Courts.words(campaign, id):
 		var words: Array = {
 			"promise": ["Give it Ulm" if id == "wurttemberg" else "Promise it %s" % l.ask,
 				"Trust rises. Bavaria loses its own town and will not forget." if id == "wurttemberg" else "Trust rises now, and more when %s falls. If it has not fallen by %s, trust collapses." % [l.ask, campaign.date(campaign.week + l.weeks).trim_suffix(" 1809")]],
 			"letter": ["Ask the Emperor to write", "France loses %d will. Trust rises for some weeks." % Courts.LETTER_WILL],
 			"threat": ["Threaten it", "Trust rises for %d weeks, out of fear. After that it stays lower for good." % Courts.THREAT_WEEKS],
+			"offer": [Courts.OFFERS[id][0], Courts.OFFERS[id][1]],
+			"silver": ["Send British silver", "Austria loses %d will. Trust in France falls for some weeks, then recovers." % Courts.SILVER_WILL],
+			"appeal": ["Speak to its people", "Trust in France falls sharply for %d weeks. It works only once. A little of it lasts for good." % Courts.THREAT_WEEKS],
 			"back": ["Offer peace", "France loses %d will. The division comes back to you." % Courts.RETURN_WILL]}[what]
 		var block := Courts.block(campaign, id, what)
 		if block == "":
 			c.append(["campaign:tell:%s:%s" % [id, what], words[0], words[1]])
 		else:
 			no.append("%s: %s." % [words[0], block.left(1).to_lower() + block.substr(1)])
-	if not s.left:
+	if campaign.player == 1:
+		lines.append("It has signed with you. Its division is yours to lead." if s.left else "Trust in France is %d, and heading for %d. Below %d, the king will start to talk to you." % [roundi(s.trust), roundi(Courts.heading(campaign, id)), roundi(Courts.LEAVE)])
+	elif not s.left:
 		for i in 3:
 			if i != s.levy:
 				c.append(["campaign:levy:%s:%d" % [id, i], "%s levy" % Courts.LEVY[i][0], Courts.LEVY[i][3]])
@@ -594,7 +634,7 @@ func _laurels() -> void:
 			hud.open_menu("A promise broken", ["You promised the Emperor: %s The day has passed. He has not written back." % o.ask, "The order still stands, and so does the reward."], [["campaign:map", "To the map"]], [], 0.4)
 			sound.play("alarm")
 		else:
-			var word: String = {"kept": "You kept your word. France gains %d will." % Orders.KEPT[0], "early": "You kept a bold promise. France gains %d will." % Orders.KEPT[1], "done": "You did it without a promise."}[l[1]]
+			var word: String = {"kept": "You kept your word. %s gains %d will." % [_land(), Orders.KEPT[0]], "early": "You kept a bold promise. %s gains %d will." % [_land(), Orders.KEPT[1]], "done": "You did it without a promise."}[l[1]]
 			hud.open_menu(o.reward.name, ["%s: carried out. %s" % [o.name, word], o.reward.text],
 				([["campaign:order:" + next, "Open the next order"]] if next != "" and campaign.laurels.is_empty() else []) + [["campaign:map", "To the map"]], [], 0.4)
 			sound.play("order")
@@ -606,7 +646,7 @@ func _reform_sheet(id: String) -> void:
 	var r: Dictionary = Reforms.LIST[id]
 	var block := campaign.reform_block(id)
 	var lines := [r.text, "Gain: " + r.gain, "Price: " + r.cost]
-	if id in campaign.decreed[0]:
+	if id in campaign.decreed[campaign.player]:
 		lines.append(ReformCard.drilled(campaign, id) + ".")
 	elif block == "":
 		lines.append("The decree costs %s." % ReformCard.price(campaign, id).replace(",", " and takes") + (" After that, each army must drill it." if Reforms.needs_drill(id) else " After that it works at once."))
@@ -623,7 +663,7 @@ func _reform_sheet(id: String) -> void:
 func _battle_menu() -> void:
 	var att := campaign.attacker()
 	var def := campaign.defender()
-	var ours := att if att.side == 0 else def
+	var ours := att if att.side == campaign.player else def
 	var table := [["", "Men", "Experience", "Condition"]]
 	for a: CampaignArmy in [att, def]:
 		var state := "Hungry" if a.hungry > 0 else ("Tired" if a.tired > 0 else "Fresh")
@@ -635,7 +675,7 @@ func _battle_menu() -> void:
 	elif campaign.can_fall_back():
 		var to: String = Campaign.TOWNS[campaign.ways_out(def, campaign.pending.from)[0]].name
 		c.append(["campaign:fall_back", "Fall back to %s" % to])
-	var lines := ["%s %s at %s." % [att.title, ("attacks the Austrians" if foe_court(campaign) == "" else "attacks the %s" % foe_court(campaign)) if ours == att else "attacks you", campaign.battle_place()],
+	var lines := ["%s %s at %s." % [att.title, "attacks %s" % foe_name(campaign) if ours == att else "attacks you", campaign.battle_place()],
 		"Your general expects %s." % CampaignMap.chance(chance if ours == att else 1.0 - chance)]
 	var g := campaign.ground()
 	lines.append("The ground: %s. %s" % [CampaignMap.capital(g.place), Ground.meaning(g.kind, ours == def)])
@@ -652,7 +692,14 @@ func _campaign_choice(part: PackedStringArray) -> void:
 			if SaveGame.exists(SaveGame.CAMPAIGN_PATH) and part.size() < 3:
 				hud.open_menu("Start a new campaign?", ["Your old campaign will be lost."], [["title", "Keep it"], ["campaign:new:yes", "Start anew"]])
 				return
-			_choose_general(true)
+			_choose_side()
+		"side":
+			if part[2] == "0":
+				_choose_general(true)
+			else:
+				_choose_chief()
+		"chief":
+			_new_campaign(part[2], 1)
 		"continue":
 			campaign = SaveGame.read_campaign()
 			var b := SaveGame.read(SaveGame.CAMPAIGN_PATH)
@@ -714,6 +761,7 @@ func _campaign_choice(part: PackedStringArray) -> void:
 		"fight_menu":
 			_battle_menu()
 		"rules":
+			var french: bool = campaign.player == 0
 			hud.open_menu("How the map works", [
 				"Each week an army can march one road. It can force a second march, but 4 men in 100 fall out and the rest are tired.",
 				"There is no attack button. To attack, march into an enemy army. To hold a town, leave an army there. Taking a hostile town uses up the week.",
@@ -722,9 +770,9 @@ func _campaign_choice(part: PackedStringArray) -> void:
 				"An army that stays put can build a depot, if wagons already reach the town. This takes the week.",
 				"A beaten army falls back along an open road. If every road is closed, it loses half its men.",
 				"Reforms change how your regiments fight. A decree costs will and takes weeks. Then each army must stay a week in a town with supplies to drill it.",
-				"The Emperor sends orders. Each one earns a lasting reward and opens the next. Promise a date if you dare, or refuse and pay.",
-				"Bavaria, Württemberg and Saxony lend you a division each. Open Courts to see what each king thinks and wants. A king who loses trust holds his men back, and may sign with Austria.",
-				"Win by breaking Austria's will to fight. Hold Vienna, and it falls every week."],
+				"The Emperor %s sends orders. Each one earns a lasting reward and opens the next. Promise a date if you dare, or refuse and pay." % ["Napoleon", "Francis"][campaign.player],
+				"Bavaria, Württemberg and Saxony lend you a division each. Open Courts to see what each king thinks and wants. A king who loses trust holds his men back, and may sign with Austria." if french else "Bavaria, Württemberg and Saxony each lend Napoleon a division. Open Courts to see what each king thinks. A king who loses trust holds his men back. In time he may sign with you.",
+				"Win by breaking Austria's will to fight. Hold Vienna, and it falls every week." if french else "Win by breaking France's will to fight, or by holding Vienna until the truce. If the French hold Vienna, your will falls every week."],
 				[["campaign:map", "Back to the map"]])
 			hud.back_choice = "campaign:map"
 		"story":
@@ -777,14 +825,14 @@ func _report(r: Dictionary) -> void:
 		if not x.is_empty():
 			table.append([x.name, x.men, x.lost, x.back, x.kills, x.news])
 	var after: String = "%s fell back to %s." % [r.loser, Campaign.TOWNS[r.retreat].name] if r.retreat != "" else "%s has broken up." % r.loser
-	hud.open_menu("Victory" if r.winner == 0 else "Defeat", ["%s. French losses: %d. Austrian losses: %d. %s" % [Campaign.TOWNS[r.at].name, r.lost[0], r.lost[1], after]],
+	hud.open_menu("Victory" if r.winner == campaign.player else "Defeat", ["%s. French losses: %d. Austrian losses: %d. %s" % [Campaign.TOWNS[r.at].name, r.lost[0], r.lost[1], after]],
 		[["campaign:over" if campaign.result() >= 0 else "campaign:map", "To the map"]], table, 1.2)
 
 
 func _why() -> String:
 	if battle.hold_left() == 0.0:
 		return ("The French" if battle.winner == 0 else "The Austrians") + " held all the key ground for five minutes."
-	if battle.winner == 1 and battle.strength(0) >= battle.break_point(0):
+	if battle.winner != battle.player and battle.strength(battle.player) >= battle.break_point(battle.player):
 		return "You left the field in good order."
 	return "The Austrian army has broken." if battle.winner == 0 else "The French army has broken."
 
@@ -803,12 +851,12 @@ func _finish() -> void:
 	paused = true
 	var table := [["Regiment", "Men left", "Lost", "Casualties caused", "Condition"]]
 	for r in battle.units:
-		if r.side == 0:
+		if r.side == battle.player:
 			table.append([r.name, r.men, r.max_men - r.men, r.kills, Palette.morale_word(r)])
-	hud.open_menu("Victory" if battle.winner == 0 else "Defeat", [
+	hud.open_menu("Victory" if battle.winner == battle.player else "Defeat", [
 		_why(),
 		"French losses: %d. Austrian losses: %d. Time: %d minutes." % [battle.losses(0), battle.losses(1), ceili(battle.time / 60.0)]],
-		[["field:" + battle.scenario, "Fight again"], ["new", "Other battlefields"]] + ([] if OS.has_feature("web") else [["quit", "Quit"]]), table, 1.2)
+		[["field:%s:%d" % [battle.scenario, battle.player], "Fight again"], ["new", "Other battlefields"]] + ([] if OS.has_feature("web") else [["quit", "Quit"]]), table, 1.2)
 
 
 func _autosave() -> void:
@@ -965,7 +1013,7 @@ func _unit_near(p: Vector2, screen: Vector2) -> Regiment:
 
 
 func hovered_enemy() -> Regiment:
-	return hovered if hovered and hovered.side == 1 else null
+	return hovered if hovered and hovered.side != battle.player else null
 
 
 func selection() -> Array:
@@ -985,7 +1033,7 @@ func form_choices() -> Array:
 func act_hint() -> String:
 	if _placing:
 		return "Release to march.  L stick turns" + (",  R stick widens" if selection().size() > 1 else "")
-	if hovered and hovered.side == 0:
+	if hovered and hovered.side == battle.player:
 		return "Add " + hovered.name if adding() else "Pick " + hovered.name
 	if selection().is_empty():
 		return ""
@@ -1008,7 +1056,7 @@ func _pick(id: int, add: bool) -> void:
 		_last_pick = [-1, 0]
 		var kind := battle.unit(id)
 		for r in battle.units:
-			if r.side == 0 and r.fighting() and r.arm == kind.arm and not r.id in selected:
+			if r.side == battle.player and r.fighting() and r.arm == kind.arm and not r.id in selected:
 				selected.append(r.id)
 		if not id in selected:
 			selected.append(id)
@@ -1335,7 +1383,7 @@ func _card(id: int) -> void:
 
 
 func _cycle(step: int) -> void:
-	var mine := battle.units.filter(func(r): return r.side == 0 and r.fighting()).map(func(r): return r.id)
+	var mine := battle.units.filter(func(r): return r.side == battle.player and r.fighting()).map(func(r): return r.id)
 	if mine.is_empty():
 		return
 	var i: int = mine.find(selected[-1]) if not selected.is_empty() else (-1 if step > 0 else 0)
@@ -1381,7 +1429,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e.is_echo():
 		return
 	if e.is_action_pressed("act"):
-		if hovered and hovered.side == 0:
+		if hovered and hovered.side == battle.player:
 			_pick(hovered.id, adding())
 		elif hovered and not selection().is_empty():
 			_attack(hovered, false)
@@ -1411,7 +1459,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e.is_action_pressed("next_unit"):
 		_cycle(1)
 	elif e.is_action_pressed("select_all"):
-		selected = battle.units.filter(func(r): return r.side == 0 and r.fighting()).map(func(r): return r.id)
+		selected = battle.units.filter(func(r): return r.side == battle.player and r.fighting()).map(func(r): return r.id)
 		_picked()
 	elif e.is_action_pressed("find"):
 		# To the picked regiment, or to the last piece of news.
@@ -1449,7 +1497,7 @@ func _mouse(e: InputEventMouse) -> void:
 			zoom = minf(700.0, zoom * 1.1)
 		MOUSE_BUTTON_LEFT:
 			if e.pressed:
-				if hovered and hovered.side == 0:
+				if hovered and hovered.side == battle.player:
 					_pick(hovered.id, e.shift_pressed)
 				elif not e.shift_pressed:
 					_drop()
@@ -1522,7 +1570,7 @@ func _tap(p: Vector2) -> void:
 	_pointer = p
 	var to := ground_at(p)
 	var r := _unit_near(to, p)
-	if r and r.side == 0:
+	if r and r.side == battle.player:
 		_pick(r.id, adding())
 	elif r and not selection().is_empty():
 		_attack(r, charge_armed)
@@ -1544,7 +1592,7 @@ func _draw_marks() -> void:
 	# While time stands still, every order given shows on the ground, for picked regiments or not.
 	if paused:
 		for r: Regiment in battle.units:
-			if r.side == 0 and r.fighting() and not r.id in selected:
+			if r.side == battle.player and r.fighting() and not r.id in selected:
 				_draw_order(r, half * 0.75, 0.6)
 	for r: Regiment in selection():
 		marks.box(r.pos, r.facing, r.footprint(), half, Color("ffffff"))
@@ -1592,7 +1640,7 @@ func _hear() -> void:
 	for e in battle.events:
 		var r: Regiment = battle.unit(e.get("id", -1))
 		var far := focus.distance_to(r.pos) if r else 0.0
-		var ours := r != null and r.side == 0
+		var ours := r != null and r.side == battle.player
 		if ours and e.type in ["waver", "rout", "destroyed", "swim"]:
 			_news_at = r.pos
 		match e.type:
@@ -1604,9 +1652,9 @@ func _hear() -> void:
 			"colonel":
 				hud.say("Colonel %s of the %s is %s." % [r.colonel, r.name, "killed" if e.killed else "wounded"], Palette.BAD)
 			"key":
-				var mine: bool = e.side == 0
+				var mine: bool = e.side == battle.player
 				_news_at = battle.terrain.keys[e.key].pos
-				hud.say("%s %s." % ["We take" if mine else "The Austrians take", battle.terrain.keys[e.key].name], Palette.GOOD if mine else Palette.BAD)
+				hud.say("%s %s." % ["We take" if mine else "The %s take" % ["French", "Austrians"][1 - battle.player], battle.terrain.keys[e.key].name], Palette.GOOD if mine else Palette.BAD)
 			"swim":
 				hud.say("%s tries to swim the river. Men drown." % r.name, Palette.BAD if ours else Palette.GOOD)
 			"repulsed":
@@ -1632,7 +1680,7 @@ func _warn_of_horse() -> void:
 	if battle.ticks % 10 != 0:
 		return
 	for h in battle.units:
-		if h.side == 0 or not h.seen or h.order != Regiment.Order.CHARGE or not h.is_cavalry():
+		if h.side == battle.player or not h.seen or h.order != Regiment.Order.CHARGE or not h.is_cavalry():
 			continue
 		var t := battle.unit(h.order_target)
 		if t and t.is_infantry() and t.fighting() and not t.shuts_out_horse() and h.gap_to(t) < 330.0 and battle.time - _spoken.get(t.id, -99.0) > 25.0:

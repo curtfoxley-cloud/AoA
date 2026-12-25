@@ -6,6 +6,9 @@ extends RefCounted
 ## there. So nothing is a fixed bonus: a lost battle, a kept promise or a heavy levy shows in the sum at once.
 ## stance() says what the court's division will do. A court that stays below LEAVE for two weeks signs with Vienna.
 ##
+## If the player leads Austria, the aim turns round: make a court doubt Napoleon until it signs with Vienna. OFFERS says
+## what Austria can offer, and paris() lets the computer care for the courts on the French side.
+##
 ## Campaign holds the state in "courts": court -> {trust, levy, promise, memory, fear, wrote, talks, left}. See begin().
 ## docs/confederation.md says what is on record and what is our guess.
 
@@ -24,6 +27,27 @@ const LIST := {
 		"prize": "budweis", "weeks": 8, "ask": "Budweis", "wants": "Saxony wants Budweis taken. Austrians in Bohemia threaten Dresden.",
 		"text": "Saxony fought beside Prussia in 1806 and lost. It changed sides, and its elector became a king."},
 }
+## What Austria can offer: [button, what it does, what the court thinks of it, points, town, the thought if Austria holds
+## that town, points then]. The last three let a promise turn into a deed, or into a broken word.
+const OFFERS := {
+	"bavaria": ["Promise it the Tyrol", "Trust in France falls. Austria loses 3 will. If you hold Innsbruck, the promise is worth nothing.",
+		"Austria promises it the Tyrol", -16, "innsbruck", "Austria promised the Tyrol and took it", 10],
+	"wurttemberg": ["Offer it Ulm", "Trust in France falls. It falls much more once you hold Ulm. Austria loses 3 will.",
+		"Austria offers it Ulm", -8, "ulm", "Austria holds Ulm for it", -26],
+	"saxony": ["Promise to spare Dresden", "Trust in France falls. Austria loses 3 will.",
+		"Austria spares Dresden", -14, "", "", 0],
+}
+const WANTS := {
+	"bavaria": "Bavaria fears for its crown and the Tyrol. Austrian armies on its soil make it doubt France.",
+	"wurttemberg": "Württemberg wants land, and above all Ulm. It does not much care who gives it.",
+	"saxony": "Saxony owes its crown to Napoleon. It fears for Dresden, which lies open to Bohemia.",
+}
+const OFFER_WILL := 3
+const SILVER := -14           # British silver on the right table
+const SILVER_WILL := 4
+const APPEAL := -20           # an appeal to the people, over the head of the king
+const APPEAL_GRUDGE := 10     # and what the king thinks of that afterwards, for good
+
 ## The levy: [name, share of the recruits, trust, text]
 const LEVY := [
 	["Light", 0.5, 8, "Half the recruits. Trust rises by 8."],
@@ -57,7 +81,7 @@ const RETURN_LEAD := 15       # how far France must be ahead before a court come
 static func begin(c: Campaign) -> void:
 	for id in LIST:
 		var l: Dictionary = LIST[id]
-		c.courts[id] = {"trust": float(l.trust), "levy": 1, "promise": "", "due": 0, "memory": 0.0, "fear": 0, "grudge": false, "wrote": -9, "talks": 0, "left": false}
+		c.courts[id] = {"trust": float(l.trust), "levy": 1, "promise": "", "due": 0, "memory": 0.0, "fear": 0, "grudge": false, "wrote": -9, "offer": false, "paid": -9, "stir": 0, "stirred": false, "talks": 0, "left": false}
 		var a := CampaignArmy.new()
 		a.rng.seed = c.rng.randi()
 		a.raise_ally(id)
@@ -67,6 +91,11 @@ static func begin(c: Campaign) -> void:
 			a.at = ""
 			a.away = l.late
 			a.arrives = true
+
+
+## Fields that a save from before the Austrian campaign does not have.
+static func _of(s: Dictionary, key: String, other: Variant) -> Variant:
+	return s.get(key, other)
 
 
 static func division(c: Campaign, id: String) -> CampaignArmy:
@@ -80,6 +109,8 @@ static func division(c: Campaign, id: String) -> CampaignArmy:
 static func reasons(c: Campaign, id: String) -> Array:
 	var s: Dictionary = c.courts[id]
 	var l: Dictionary = LIST[id]
+	var who: String = ["You", "Napoleon"][c.player]
+	var his: String = ["your", "his"][c.player]
 	var out := [["The treaty of 1806" if id != "saxony" else "The crown it owes to France", l.base]]
 	var war := roundi(clampf((c.will[0] - c.will[1]) * 0.45, -42.0, 24.0))
 	if war != 0:
@@ -90,16 +121,24 @@ static func reasons(c: Campaign, id: String) -> Array:
 		"given":
 			out.append(["%s is promised" % l.ask, PROMISED])
 		"kept":
-			out.append(["You gave it %s" % l.ask, KEPT])
+			out.append(["%s gave it %s" % [who, l.ask], KEPT])
 		"broken":
-			out.append(["You broke your word on %s" % l.ask, BROKEN])
+			out.append(["%s broke %s word on %s" % [who, his, l.ask], BROKEN])
 	if id == "bavaria" and c.courts.wurttemberg.promise == "kept":
-		out.append(["You gave Ulm to Württemberg", RIVAL])
+		out.append(["%s gave Ulm to Württemberg" % who, RIVAL])
 	var lost: int = l.towns.filter(func(t): return c.owner[t] == 1).size()
 	if lost > 0:
 		out.append(["Austrians hold %d of its towns" % lost if lost > 1 else "Austrians hold one of its towns", maxi(-36, -8 * lost)])
 	if roundi(s.memory) != 0:
 		out.append(["Recent weeks went well" if s.memory > 0 else "Recent weeks went badly", roundi(s.memory)])
+	if _of(s, "offer", false):
+		var o: Array = OFFERS[id]
+		var held: bool = o[4] != "" and c.owner[o[4]] == 1
+		out.append([o[5] if held else o[2], o[6] if held else o[3]])
+	if _of(s, "stir", 0) > 0:
+		out.append(["Its people listen to Austria", APPEAL])
+	elif _of(s, "stirred", false):
+		out.append(["Austria stirred up its people", APPEAL_GRUDGE])
 	if s.fear > 0:
 		out.append(["It fears the Emperor", THREAT])
 	if s.grudge:
@@ -161,11 +200,34 @@ static func set_levy(c: Campaign, id: String, level: int) -> bool:
 	return true
 
 
-## Why this cannot be done now, or "" if it can. what: promise, letter, threat, back.
+## What each side can say to a court. France: promise, letter, threat, back. Austria: offer, silver, appeal.
+static func words(c: Campaign, id: String) -> Array:
+	if c.player == 1:
+		return [] if c.courts[id].left else ["offer", "silver", "appeal"]
+	return ["back"] if c.courts[id].left else ["promise", "letter", "threat"]
+
+
+## Why this cannot be done now, or "" if it can.
 static func block(c: Campaign, id: String, what: String) -> String:
 	var s: Dictionary = c.courts[id]
 	if c.result() >= 0:
 		return "The war is over"
+	if what in ["offer", "silver", "appeal"]:
+		if s.left:
+			return "It fights for Austria"
+		match what:
+			"offer":
+				if _of(s, "offer", false):
+					return "Done"
+				if OFFERS[id][6] > 0 and c.owner[OFFERS[id][4]] == 1:
+					return "You hold %s yourself" % Campaign.TOWNS[OFFERS[id][4]].name
+			"silver":
+				if c.week - _of(s, "paid", -9) < LETTER_REST:
+					return "It is still counting the last chest"
+			"appeal":
+				if _of(s, "stirred", false):
+					return "It works only once"
+		return "" if c.will[1] > {"offer": OFFER_WILL, "silver": SILVER_WILL, "appeal": 0}[what] + 5 else "Too little will"
 	if what == "back":
 		if not s.left:
 			return "It has not left"
@@ -196,6 +258,18 @@ static func act(c: Campaign, id: String, what: String) -> bool:
 		return false
 	var s: Dictionary = c.courts[id]
 	match what:
+		"offer":
+			c.shift_will(1, -OFFER_WILL)
+			s.offer = true
+			s.trust = maxf(0.0, s.trust - 5.0)
+		"silver":
+			c.shift_will(1, -SILVER_WILL)
+			s.paid = c.week
+			remember(c, id, SILVER)
+		"appeal":
+			s.stir = THREAT_WEEKS
+			s.stirred = true
+			s.trust = maxf(0.0, s.trust - 8.0)
 		"promise":
 			if LIST[id].weeks == 0:
 				s.promise = "kept"         # Ulm is in French hands and can change masters today
@@ -221,6 +295,21 @@ static func act(c: Campaign, id: String, what: String) -> bool:
 	return true
 
 
+## The computer cares for the courts when nobody leads France. It acts when a court's trust is heading down.
+static func paris(c: Campaign) -> void:
+	for id in c.courts:
+		if c.courts[id].left:
+			act(c, id, "back")
+			continue
+		if heading(c, id) >= 45.0:
+			continue
+		if id != "wurttemberg" and c.courts[id].promise == "" and c.owner[LIST[id].prize] == 0:
+			act(c, id, "promise")
+		set_levy(c, id, 0)
+		if c.courts[id].trust < 32.0 and not act(c, id, "letter"):
+			act(c, id, "threat")
+
+
 # --- The week ---------------------------------------------------------------
 
 static func week(c: Campaign) -> void:
@@ -233,15 +322,16 @@ static func week(c: Campaign) -> void:
 		s.trust = clampf(s.trust + (heading(c, id) - s.trust) * DRIFT, 0.0, 100.0)
 		s.memory *= FADE
 		s.fear = maxi(0, s.fear - 1)
+		s.stir = maxi(0, _of(s, "stir", 0) - 1)
 		var now := stance(c, id)
 		if now != was:
-			c._tell("%s is now %s." % [LIST[id].name, STANCE[now][1].to_lower()], "")
+			c._tell("%s is now %s." % [LIST[id].name, STANCE[now][1].to_lower() + ("" if c.player == 0 else ["", " with Napoleon", " its men from Napoleon"][now])], "")
 		if s.trust < LEAVE:
 			s.talks += 1
 			if s.talks > TALKS and _may_turn(c, id):
 				_leave(c, id)
 			elif s.talks == 1:
-				c._tell("%s is talking to Vienna. Win it back within two weeks." % LIST[id].name, "")
+				c._tell(("%s is talking to Vienna. Win it back within two weeks." if c.player == 0 else "%s is talking to Vienna. It may sign in two weeks.") % LIST[id].name, "")
 		else:
 			s.talks = 0
 
@@ -254,11 +344,11 @@ static func _check(c: Campaign, id: String) -> void:
 	if c.owner[LIST[id].prize] == 0:
 		s.promise = "kept"
 		s.trust = minf(100.0, s.trust + 8.0)
-		c._tell("You kept your word. %s gets %s." % [LIST[id].name, LIST[id].ask] if id != "saxony" else "You kept your word. Dresden is safe.", LIST[id].prize)
+		c._tell(("You kept your word." if c.player == 0 else "Napoleon kept his word.") + (" %s gets %s." % [LIST[id].name, LIST[id].ask] if id != "saxony" else " Dresden is safe."), LIST[id].prize)
 	elif c.week >= s.due:
 		s.promise = "broken"
 		s.trust = maxf(0.0, s.trust - 12.0)
-		c._tell("You promised %s %s. The day has passed." % [LIST[id].name, LIST[id].ask], "")
+		c._tell("%s promised %s %s. The day has passed." % [["You", "Napoleon"][c.player], LIST[id].name, LIST[id].ask], "")
 
 
 static func _may_turn(c: Campaign, id: String) -> bool:
@@ -276,7 +366,7 @@ static func _leave(c: Campaign, id: String) -> void:
 	for other in c.courts:
 		remember(c, other, -8.0)
 	c._tell("%s has signed with Austria." % LIST[id].name, division(c, id).at)
-	c.coming.push_front([c.week, "signed", c.armies.find(division(c, id))])
+	c.coming.push_front([c.week, ["signed", "au_signed"][c.player], c.armies.find(division(c, id))])
 
 
 ## The division and its town change sides. So does the capital, if no enemy army stands in it.
@@ -300,6 +390,8 @@ static func fate(c: Campaign) -> String:
 	if not gone.is_empty():
 		return " %s left the Confederation and fought for Austria." % " and ".join(gone)
 	var paid: Array = c.courts.keys().filter(func(id): return c.courts[id].promise == "kept").map(func(id): return LIST[id].name)
+	if c.player == 1:
+		return " The German kings stayed with Napoleon."
 	if not paid.is_empty():
 		return " The Confederation held, and you kept your word to %s." % " and ".join(paid)
 	return " The Confederation held to the end."

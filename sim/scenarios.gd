@@ -98,18 +98,19 @@ static func terrain(id: String) -> BattleTerrain:
 
 
 ## Sets up a battle on any field in LIST.
-static func start(id: String, rng_seed := 1, french_ai := false) -> Battle:
-	return start_with(id, armies(id), rng_seed, french_ai)
+static func start(id: String, rng_seed := 1, both_ai := false, player := 0) -> Battle:
+	return start_with(id, armies(id), rng_seed, both_ai, player)
 
 
-## The same field with other regiments.
-static func start_with(id: String, list: Array[Regiment], rng_seed := 1, french_ai := false) -> Battle:
+## The same field with other regiments. The computer leads the side the player does not, or both.
+static func start_with(id: String, list: Array[Regiment], rng_seed := 1, both_ai := false, player := 0) -> Battle:
 	var b := Battle.new()
+	b.player = player
 	b.scenario = id if LIST.has(id) or Ground.is_id(id) else DANUBE
 	b.setup(terrain(b.scenario), list, rng_seed)
-	b.ai.append(AICommander.new().setup(b, 1))
-	if french_ai:
-		b.ai.append(AICommander.new().setup(b, 0))
+	b.ai.append(AICommander.new().setup(b, 1 - player))
+	if both_ai:
+		b.ai.append(AICommander.new().setup(b, player))
 	return b
 
 

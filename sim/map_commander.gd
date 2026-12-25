@@ -1,7 +1,7 @@
 class_name MapCommander
 extends RefCounted
 ## Chooses marches on the campaign map. It plays by the player's rules and sees what the player sees: every army and town.
-## The game uses it for Austria. Tests and tools also let it lead the French.
+## The game uses it for the side the player does not lead. Tools let it lead both.
 ##
 ## For each town the army could reach this week, and for staying, it adds up what the place offers and what it risks.
 ## The best total wins. The weights are below.
