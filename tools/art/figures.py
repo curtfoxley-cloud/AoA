@@ -53,6 +53,34 @@ KIT['sa_light_horse'] = dict(KIT['au_light_horse'], coat='b5453c', face='46684a'
 
 KIT['fr_team'] = dict(KIT['fr_gun'], horse=COAT, mane=MANE, cloth='33508f', edge='c23b34')
 KIT['au_team'] = dict(KIT['au_gun'], horse=COAT, mane=MANE, cloth='8f6a48', edge='e3b53c')
+# The war of 1747. Everyone wears the three-cornered hat, a long coat with turned-back skirts, and long gaiters.
+# French: grey-white, with colored cuffs. Irish in French service: red. Dutch and Hessian: blue. British: red. Austrian: white.
+GREY, LONG = 'dcd6c4', 'e8e2d0'
+KIT['fo_line'] = dict(coat=GREY, face='3a5590', lapel=GREY, legs=GREY, gaiter=LONG, tail=GREY, hat='tricorne', trim='d9ac45', plume='f2eddd', epaul=GREY, belts='c9a877', pack=True, hair='c9c2b4')
+KIT['fo_irish'] = dict(KIT['fo_line'], coat='b5453c', face='2f3036', lapel='b5453c', tail='b5453c', epaul='b5453c', legs=LONG)
+KIT['fo_light'] = dict(KIT['fo_line'], coat='4a68a0', face='c23b34', lapel='4a68a0', tail='c23b34', epaul='4a68a0', legs='c23b34', gaiter=BLACK, plume='c23b34')
+KIT['fo_gun'] = dict(KIT['fo_line'], coat='3f5c92', face='c23b34', lapel='3f5c92', legs='c23b34', tail='c23b34', epaul='3f5c92', pack=False)
+KIT['fo_heavy'] = dict(KIT['fr_dragoon'], coat='46639c', face='c23b34', lapel='46639c', tail='c23b34', epaul='46639c', hat='tricorne', trim='f2eddd', plume='f2eddd', cloth='46639c', edge='f2eddd', hair='c9c2b4')
+KIT['fo_hussar'] = dict(KIT['fr_hussar'], coat='6f93c4', lapel='6f93c4', epaul='6f93c4', legs='c23b34', tail='6f93c4', braid=WHITE, hat='mirliton', plume='c23b34', cloth='6f93c4', edge='c23b34')
+KIT['nl_line'] = dict(KIT['fo_line'], coat='3d5a8c', face='c23b34', lapel='c23b34', legs=LONG, gaiter='4a4744', tail='c23b34', epaul='3d5a8c', trim='f2eddd', plume='d9772c', belts='d8bf94')
+KIT['nl_light'] = dict(KIT['nl_line'], coat='6a6f5a', lapel='6a6f5a', face='d9772c', tail='6a6f5a', epaul='6a6f5a', legs='8a7a5c', gaiter=BLACK)
+KIT['nl_gun'] = dict(KIT['nl_line'], coat='34486f', epaul='34486f', legs='34486f', pack=False)
+KIT['nl_heavy'] = dict(KIT['fo_heavy'], coat=GREY, face='c23b34', lapel=GREY, tail='c23b34', epaul=GREY, trim='d9ac45', plume='d9772c', cloth='c23b34', edge='d9ac45')
+KIT['nl_horse'] = dict(KIT['nl_heavy'], coat='3d5a8c', lapel='3d5a8c', epaul='3d5a8c', cloth='3d5a8c')
+KIT['hk_line'] = dict(KIT['nl_line'], coat='34466f', face='c9a03c', lapel='c9a03c', tail='c23b34', epaul='34466f', legs=LONG, gaiter=BLACK, plume='c23b34', hat='mitre')
+KIT['hk_heavy'] = dict(KIT['nl_heavy'], coat='6f93c4', face='c9574a', lapel='c9574a', tail='c9574a', epaul='6f93c4', plume='f2eddd', cloth='6f93c4')
+KIT['gb_line'] = dict(KIT['fo_line'], coat='b03a32', face='d9b246', lapel='d9b246', legs='b03a32', gaiter=LONG, tail='d9b246', epaul='b03a32', trim='f2eddd', plume='2b2a30')
+KIT['gb_light'] = dict(KIT['gb_line'], lapel='b03a32', legs='41583f', gaiter='b98a7a', tail='41583f', hat='bonnet', plume='2b2a30')
+KIT['gb_gun'] = dict(KIT['gb_line'], coat='34486f', face='c23b34', lapel='c23b34', legs='34486f', tail='c23b34', epaul='34486f', pack=False)
+KIT['gb_heavy'] = dict(KIT['nl_heavy'], coat='b03a32', face='34486f', lapel='34486f', tail='34486f', epaul='b03a32', hat='mitre', plume='34486f', cloth='34486f', edge='d9ac45')
+KIT['gb_horse'] = dict(KIT['gb_heavy'], face='4c7350', lapel='4c7350', tail='4c7350', hat='tricorne', trim='f2eddd', plume='2b2a30', cloth='4c7350')
+KIT['ao_line'] = dict(KIT['fo_line'], coat='efeadb', face='c23b34', lapel='c23b34', legs='efeadb', gaiter=BLACK, tail='c23b34', epaul='efeadb', trim='f2eddd', plume='4c8a4e', hair='6b4a2c')
+KIT['ao_light'] = dict(KIT['au_grenz'], coat='a83a32', lapel='a83a32', epaul='a83a32', face='d9b246', tail='a83a32', legs='5c74a0', hat='mirliton', plume='2b2a30')
+KIT['ao_gun'] = dict(KIT['ao_line'], coat='8f6a48', face='c23b34', lapel='8f6a48', epaul='8f6a48', pack=False)
+KIT['ao_hussar'] = dict(KIT['fo_hussar'], coat='3d5a8c', lapel='3d5a8c', epaul='3d5a8c', tail='3d5a8c', legs='c23b34', braid='edc552', hat='mirliton', plume='3f7f45', cloth='c23b34', edge='edc552')
+KIT['fo_team'] = dict(KIT['fo_gun'], horse=COAT, mane=MANE, cloth='3f5c92', edge='c23b34')
+KIT['nl_team'] = dict(KIT['nl_gun'], horse=COAT, mane=MANE, cloth='34486f', edge='c23b34')
+
 for _k, _c, _e in (('ba', '34486f', 'c23b34'), ('wu', '8aa2c0', '2f3036'), ('sa', '46684a', 'c23b34')):
     KIT[_k + '_team'] = dict(KIT[_k + '_gun'], horse=COAT, mane=MANE, cloth=_c, edge=_e)
 
@@ -123,6 +151,30 @@ def head(m, c, k):
             m.tube([t + V(-0.23, 0.03, z * 0.3), t + V(-0.12, 0.13, z), t + V(0, 0.185, z), t + V(0.12, 0.13, z), t + V(0.23, 0.03, z * 0.3)], [0.028, 0.05, 0.06, 0.05, 0.028], '2b2a30')
         m.ball(t + V(-0.09, 0.15, 0.12), 0.032, WHITE, w=1.7)
         m.tube([t + V(-0.09, 0.19, 0.09), t + V(-0.09, 0.31, 0.08)], [0.03, 0.022], k['plume'], w=1.5)
+    elif hat == 'tricorne':
+        m.ball(t + V(0, 0.035, 0), (0.108, 0.105, 0.115), '26252b')
+        # Three turned-up sides, with lace along the top edge. One corner points forward.
+        c3 = [t + V(0, 0.045, 0.225), t + V(-0.205, 0.05, -0.095), t + V(0.205, 0.05, -0.095)]
+        for a3, b3 in ((0, 1), (1, 2), (2, 0)):
+            p, q = c3[a3], c3[b3]
+            mid = (p + q) / 2 + V(0, 0.075, 0) - unit(((p + q) / 2 - t) * V(1, 0, 1)) * 0.02
+            m.tube([p, (p + mid) / 2 + V(0, 0.018, 0), mid, (q + mid) / 2 + V(0, 0.018, 0), q], [0.022, 0.042, 0.052, 0.042, 0.022], '26252b')
+            up = V(0, 0.05, 0)
+            m.tube([p + V(0, 0.02, 0), (p + mid) / 2 + V(0, 0.055, 0), mid + up, (q + mid) / 2 + V(0, 0.055, 0), q + V(0, 0.02, 0)], [0.013] * 5, k.get('trim', BRASS), w=1.7)
+        m.ball(t + V(-0.1, 0.13, 0.08), 0.03, k['plume'], w=1.7)
+    elif hat == 'mitre':
+        # The tall pointed cap of the fusiliers and grenadiers: a metal front plate, cloth behind.
+        m.tube([t, t + V(0, 0.12, -0.005), t + V(0, 0.27, -0.02), t + V(0, 0.36, -0.03)], [(0.105, 0.11), (0.098, 0.09), (0.055, 0.05), (0.018, 0.018)], k['face'])
+        m.tube([t + V(0, 0.0, 0.07), t + V(0, 0.13, 0.075), t + V(0, 0.27, 0.035), t + V(0, 0.36, 0.0)], [(0.1, 0.045), (0.09, 0.035), (0.05, 0.028), (0.014, 0.014)], BRASS, w=1.5)
+        m.ball(t + V(0, 0.375, -0.02), 0.03, k['plume'], w=1.7)
+    elif hat == 'mirliton':
+        # The tall felt cap of the hussars and Croats.
+        m.tube([t, t + V(0, 0.13, 0), t + V(0, 0.27, -0.01)], [0.108, 0.098, 0.088], '2a282d')
+        m.tube([t + V(0.09, 0.26, 0), t + V(0.14, 0.16, 0.0), t + V(0.15, 0.03, -0.02)], [0.03, 0.036, 0.02], k['plume'], w=1.4)
+    elif hat == 'bonnet':
+        m.ball(t + V(0, 0.045, 0), (0.135, 0.06, 0.135), '34466f')
+        m.tube([t, t + V(0, 0.025, 0)], [0.108, 0.11], 'c23b34')
+        m.ball(t + V(0, 0.105, 0), 0.026, 'c23b34', w=1.7)
     elif hat == 'corsehut':
         m.ball(t + V(0, 0.05, 0), (0.108, 0.13, 0.115), '34323a')
         m.tube([t + V(0, 0.0, 0), t + V(0, 0.02, 0)], [(0.15, 0.165), (0.155, 0.17)], '34323a')

@@ -129,10 +129,15 @@ const LIST := {
 
 
 static func on(road: int, side := 0) -> Array:
-	return LIST.keys().filter(func(id): return LIST[id].road == road and LIST[id].get("side", 0) == side)
+	return LIST.keys().filter(func(id): return Wars.fits(LIST[id]) and LIST[id].road == road and LIST[id].get("side", 0) == side)
 
 
 ## The order now open on a road, or "" once the road is done.
+## Whether the war on the table has orders at all.
+static func any() -> bool:
+	return LIST.values().any(func(o): return Wars.fits(o))
+
+
 static func open_on(c: Campaign, road: int) -> String:
 	for id in on(road, c.player):
 		if not id in c.deeds and not id in c.refused:

@@ -4,6 +4,7 @@ extends Division
 
 var side := 0
 var court := ""               # the German court this division belongs to, or "". See Courts.
+var state := ""               # whose flag flies over it, if that is not the flag of its side: the first letters of a uniform
 var arrives := false          # it is still on the way to the war
 var title := ""
 var at := ""                  # town, or "" while a broken army gathers again
@@ -27,6 +28,11 @@ func named() -> String:
 	return title if "'s " in title else "the " + title
 
 
+## The same at the start of a sentence: "The Army of Germany".
+func who() -> String:
+	return title if "'s " in title else "The " + title
+
+
 ## colonels: only a corps of the player has named colonels.
 func raise_austrian(general_id: String, field: String, size: float, colonels := false) -> void:
 	house = 1
@@ -40,6 +46,21 @@ func raise_austrian(general_id: String, field: String, size: float, colonels := 
 				regiments[-1].colonel = {}
 			regiments[-1].full = int(regiments[-1].full * size)
 			regiments[-1].men = regiments[-1].full
+
+
+## An army of the war of 1747, from Army1747.
+func raise_1747(id: String) -> void:
+	var g: Dictionary = Army1747.LIST[id]
+	house = g.house
+	state = g.get("state", "fo")
+	general = {"id": id, "name": g.name, "text": g.text, "traits": [[g.trait[0], g.trait[1], g.boons]], "horse_boons": {}}
+	recruits = g.recruits
+	for m in g.men:
+		_raise(m[0], m[1], m[2], m[3])
+		regiments[-1].full = int(regiments[-1].full * Army1747.SIZE[g.side])
+		regiments[-1].men = regiments[-1].full
+		if g.side == 0:
+			regiments[-1].colonel = {}
 
 
 ## A division of the Confederation: the arms of a French one, with fewer men in each regiment.
@@ -58,7 +79,7 @@ func raise_ally(court_id: String) -> void:
 
 
 func boons(r: Dictionary, with_colonel := true) -> Dictionary:
-	return Leaders.join(Orders.boons(deeds, number, r.arm), Leaders.join(Leaders.join(Leaders.join(super(r, with_colonel), nation), Reforms.boons(reforms, r.arm)), r.get("marks", {})))
+	return Leaders.join(Orders.boons(deeds, number, r.arm), Leaders.join(Leaders.join(Leaders.join(super(r, with_colonel), nation), Reforms.boons(reforms, r.arm)), Leaders.join(r.get("marks", {}), Purse.boons(r))))
 
 
 func men() -> int:
@@ -122,7 +143,7 @@ func rough_battle(share: float, won: bool, honor: String) -> Array:
 	return rows
 
 
-const KEEP := ["house", "court", "arrives", "general", "regiments", "recruits", "side", "title", "at", "home", "steps", "tired", "hungry", "foraged", "away", "wins", "nation", "reforms", "raw", "fight"]
+const KEEP := ["house", "state", "court", "arrives", "general", "regiments", "recruits", "side", "title", "at", "home", "steps", "tired", "hungry", "foraged", "away", "wins", "nation", "reforms", "raw", "fight"]
 
 
 func to_dict() -> Dictionary:

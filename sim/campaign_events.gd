@@ -317,9 +317,16 @@ const LIST := {
 }
 
 
+## The events of the war on the table.
+static func book() -> Dictionary:
+	return LIST if Wars.id == "1809" else Events1747.LIST
+
+
 static func _can(c: Campaign, id: String) -> int:
-	if LIST[id].get("side", 0) != c.player:
+	if book()[id].get("side", 0) != c.player:
 		return -1
+	if Wars.id == "1747":
+		return Events1747.can(c, id)
 	var lead := c.armies.find(c.own_armies(c.player)[0])
 	var up: bool = c.armies[lead].at != ""
 	match id:
@@ -496,9 +503,9 @@ static func draw(c: Campaign) -> void:
 			return
 	var hot := []
 	var rest := []
-	for id in LIST:
+	for id in book():
 		if not id in c.seen:
-			(hot if LIST[id].get("hot", false) else rest).append(id)
+			(hot if book()[id].get("hot", false) else rest).append(id)
 	# Politics comes in no fixed order.
 	for i in range(rest.size() - 1, 0, -1):
 		var j: int = c.rng.randi() % (i + 1)
@@ -507,14 +514,14 @@ static func draw(c: Campaign) -> void:
 		rest[j] = x
 	for id in hot + rest:
 		var i := _can(c, id)
-		if i >= 0 and c.rng.randf() < LIST[id].chance:
+		if i >= 0 and c.rng.randf() < book()[id].chance:
 			c.event = {"id": id, "army": i, "reg": _regiment(c.armies[i], id.trim_prefix("au_"))}
 			c.seen.append(id)
 			return
 
 
 static func text(c: Campaign) -> String:
-	var e: Dictionary = LIST[c.event.id]
+	var e: Dictionary = book()[c.event.id]
 	var a: CampaignArmy = c.armies[c.event.army]
 	match e.get("names", ""):
 		"general":
@@ -522,7 +529,7 @@ static func text(c: Campaign) -> String:
 		"town":
 			return e.text % Campaign.TOWNS[a.at].name
 		"army":
-			return e.text % a.title
+			return e.text % a.who()
 		"court":
 			return e.text % Courts.LIST[a.court if a.court != "" else "bavaria"].name
 		"regiment":
@@ -536,7 +543,7 @@ static func text(c: Campaign) -> String:
 static func answer(c: Campaign, choice: int) -> String:
 	var e := c.event
 	c.event = {}
-	return apply(c, LIST[e.id].choices[choice][2], c.armies[e.army], e.get("reg", ""))
+	return apply(c, book()[e.id].choices[choice][2], c.armies[e.army], e.get("reg", ""))
 
 
 static func apply(c: Campaign, fx: Dictionary, a: CampaignArmy, reg := "") -> String:
@@ -547,7 +554,7 @@ static func apply(c: Campaign, fx: Dictionary, a: CampaignArmy, reg := "") -> St
 			"will", "foe_will":
 				var side := c.player if k == "will" else 1 - c.player
 				c.shift_will(side, v)
-				said.append("%s %s %d will." % [["France", "Austria"][side], "gains" if v > 0 else "loses", absi(v)])
+				said.append("%s %s %d will." % [Campaign.LAND[side], "gains" if v > 0 else "loses", absi(v)])
 			"recruits":
 				a.unplan()
 				var n := maxi(v, -a.recruits)
@@ -556,7 +563,7 @@ static func apply(c: Campaign, fx: Dictionary, a: CampaignArmy, reg := "") -> St
 				# If the depot is empty, trained men make up the difference.
 				if n > v:
 					a.thin(float(n - v) / maxi(1, a.men()))
-				said.append("%s %s %d %s." % [a.title, "gets" if v > 0 else "gives up", absi(v), "recruits" if v > 0 else "men"])
+				said.append("%s %s %d %s." % [a.who(), "gets" if v > 0 else "gives up", absi(v), "recruits" if v > 0 else "men"])
 			"foe_recruits":
 				for x in c.side_armies(1 - c.player):
 					x.unplan()
@@ -568,7 +575,7 @@ static func apply(c: Campaign, fx: Dictionary, a: CampaignArmy, reg := "") -> St
 					x.unplan()
 					x.recruits = maxi(0, x.recruits + v)
 					x.share_out()
-				said.append("Each of your %s gets %d recruits." % [["armies", "corps"][c.player], v])
+				said.append("Each of your %s gets %d recruits." % ["corps" if c.player == 1 and Wars.id == "1809" else "armies", v])
 			"gain":
 				for r in a.regiments:
 					r.men = mini(r.full, r.men + int(r.full * v))
@@ -592,10 +599,10 @@ static func apply(c: Campaign, fx: Dictionary, a: CampaignArmy, reg := "") -> St
 			"food":
 				a.foraged = v
 				a.hungry = 0
-				said.append("%s eats for %d weeks." % [a.title, v])
+				said.append("%s eats for %d weeks." % [a.who(), v])
 			"rest":
 				a.steps = 2
-				said.append("%s stays where it is this week." % a.title)
+				said.append("%s stays where it is this week." % a.who())
 			"tired":
 				a.tired = maxi(a.tired, v)
 			"take", "lose":
@@ -636,7 +643,7 @@ static func apply(c: Campaign, fx: Dictionary, a: CampaignArmy, reg := "") -> St
 				for o in c.own_armies(c.player):
 					if o != a and id != "" and not id in o.reforms:
 						o.reforms.append(id)
-						said.append("%s has learned: %s." % [o.title, Reforms.LIST[id].name])
+						said.append("%s has learned: %s." % [o.who(), Reforms.LIST[id].name])
 						break
 			"share":
 				var two := c.own_armies(0)
@@ -652,6 +659,14 @@ static func apply(c: Campaign, fx: Dictionary, a: CampaignArmy, reg := "") -> St
 							best = r
 				best.guard = true
 				best.marks = Leaders.join(best.get("marks", {}), {"steel": 1.10, "nerve": 0.88})
+			"gold":
+				c.purse.gold = maxi(0, c.purse.gold + v)
+				said.append("The purse %s %d,000 guilders." % ["gains" if v > 0 else "loses", absi(v)])
+			"hessians", "british", "truth":
+				said.append(Events1747.apply(c, k, v))
+			"credit":
+				c.purse.credit = clampf(c.purse.credit + v, 0.0, 100.0)
+				said.append("Your credit in Frankfurt %s." % ("rises" if v > 0 else "falls"))
 			"peace":
 				c.seen.append(["peace", "peace_1"][c.player])
 	return " ".join(said).strip_edges()

@@ -20,8 +20,21 @@ const CHARACTER := [
 		"foot": {"loose": 1.08, "order": 1.06}, "raw_nerve": 1.08},
 	{"name": "Saxony", "text": "Saxon foot still drills by the old book. It changes formation slowly and shakes sooner. Its heavy horse is among the best in Europe.",
 		"foot": {"form": 1.12, "nerve": 1.05}, "horse": {"steel": 1.10}, "raw_nerve": 1.05},
+	# The war of 1747. All foot of that time fights in line and drills slowly. A column is only for the road.
+	{"name": "France in 1747", "war": "1747", "text": "The French trust the bayonet more than the musket. They hit hard and shoot unevenly. Their light troops are the best in the field.",
+		"foot": {"form": 1.12, "column": 0.88, "steel": 1.06, "aim": 0.96}, "raw_nerve": 1.05},
+	{"name": "The Dutch Republic", "war": "1747", "text": "Dutch foot drills well and has not fought for thirty years. It shoots steadily and shakes sooner. Dutch horse is weak.",
+		"foot": {"form": 1.12, "column": 0.88, "aim": 1.03, "nerve": 1.04}, "horse": {"steel": 0.92}, "raw_nerve": 1.08},
+	{"name": "Hesse-Kassel", "war": "1747", "text": "War is what this state sells, so its regiments are ready for it. They load fast and keep their ranks.",
+		"foot": {"form": 1.04, "column": 0.88, "load": 1.06, "order": 1.10, "nerve": 0.96}, "raw_nerve": 1.0},
+	{"name": "Britain", "war": "1747", "text": "British foot fires by platoons, so some part of the line is always loaded. British horse charges hard and stops late.",
+		"foot": {"form": 1.12, "column": 0.88, "load": 1.10}, "horse": {"steel": 1.06}, "raw_nerve": 1.0},
+	{"name": "Austria in 1747", "war": "1747", "text": "Vienna's foot is steady and slow. Its Croats and hussars fight a small war of their own.",
+		"foot": {"form": 1.16, "column": 0.88, "nerve": 0.96, "loose": 1.06}, "raw_nerve": 1.0},
 ]
-const COATS := ["fr", "au", "ba", "wu", "sa"]     # the first letters of a uniform name the state
+const GUNS := ["fr", "au", "ba", "wu", "sa", "fr", "au", "ba", "au", "au"]     # whose cannon a state shows. Several states share one.
+const TEAMS := {"ao": "nl", "gb": "nl", "hk": "nl"}     # and whose gun teams
+const COATS := ["fr", "au", "ba", "wu", "sa", "fo", "nl", "hk", "gb", "ao"]     # the first letters of a uniform name the state
 
 
 ## The state a regiment comes from. An ally keeps its own character on either side.
@@ -37,3 +50,8 @@ static func raw_nerve(state: int, xp: float) -> float:
 static func boon(state: int, arm: int, what: String) -> float:
 	var c: Dictionary = CHARACTER[state]
 	return c.foot.get(what, 1.0) if arm <= Formations.Arm.LIGHT_INFANTRY else (c.get("horse", {}).get(what, 1.0) if Formations.is_cavalry(arm) else 1.0)
+
+
+## The drivers and horses that pull a battery.
+static func team(uniform: String) -> String:
+	return TEAMS.get(uniform.left(2), uniform.left(2)) + "_team"

@@ -8,12 +8,9 @@ extends Control
 
 signal wants(what: String)     # "fight", "camp", "reforms", "orders", "laurels", "menu", "event", "over", "save"
 
-# The frame of assets/art/campaign_map.png. tools/art/map.py uses the same numbers.
-const MID := Vector2(13.55, 47.369)
-const SCALE := 158.0
+# The frame of each map, and its name in assets/art, stand in Wars.LIST. tools/art/map.py reads them there too.
 const SHEET := Vector2(1760, 800)
 const VIEW := Vector2(1280, 800)
-const SQUEEZE := 0.6782         # length of a degree of longitude here, in degrees of latitude
 const STEP_PAUSE := 0.75        # seconds that one Austrian march is shown
 
 var _sheets := {}                # uniform -> the figures of the armies
@@ -21,8 +18,11 @@ var main: Node3D
 var hud: Hud
 var c: Campaign
 var chosen := 0                # index of the picked army, or -1
-var spot := "augsburg"         # town under the pointer
+var spot := ""                 # town under the pointer
 var _paper: TextureRect
+var _plate: TextureRect
+var _art := ""                 # the map that lies on the desk
+var _flags: Texture2D
 var _press: SubViewport        # colors the map when a town changes hands
 var _wash: ShaderMaterial
 var _lines := {}               # where the player's wagons reach
@@ -50,15 +50,13 @@ func setup(m: Node3D, h: Hud) -> void:
 	desk.mouse_filter = MOUSE_FILTER_IGNORE
 	desk.show_behind_parent = true
 	add_child(desk)
-	var plain: Texture2D = load(Style.art("campaign_map"))
 	_press = SubViewport.new()
-	_press.size = plain.get_size()
 	_press.disable_3d = true
 	_press.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(_press)
 	var plate := TextureRect.new()
-	plate.texture = plain
 	_press.add_child(plate)
+	_plate = plate
 	_paper = TextureRect.new()
 	_paper.texture = _press.get_texture()
 	_paper.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -66,8 +64,7 @@ func setup(m: Node3D, h: Hud) -> void:
 	_paper.show_behind_parent = true
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://view/campaign_map.gdshader")
-	mat.set_shader_parameter("land", load(Style.art("campaign_land")))
-	mat.set_shader_parameter("wash", [Vector3(0.62, 0.74, 0.96), Vector3(1.0, 0.80, 0.46)])
+	mat.set_shader_parameter("wash", [Vector3(0.62, 0.74, 0.96), Vector3(1.0, 0.80, 0.46), Vector3(0.86, 0.85, 0.80)])
 	_wash = mat
 	plate.material = mat
 	add_child(_paper)
@@ -83,20 +80,21 @@ func setup(m: Node3D, h: Hud) -> void:
 	_desk.add_theme_constant_override("separation", 6)
 	_desk.position = Vector2(12, 10)
 	add_child(_desk)
-	for id in ["go", "camp", "depot", "week", "menu", "orders", "reforms", "courts", "history"]:
+	for id in ["go", "camp", "depot", "week", "menu", "orders", "reforms", "courts", "purse", "history"]:
 		var b := Button.new()
 		b.focus_mode = FOCUS_NONE
 		b.custom_minimum_size = Vector2(0, 50)
 		b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 		b.pressed.connect(func(): press(id))
 		h._live(b)
-		(_desk if id in ["orders", "reforms", "courts", "history"] else _bar).add_child(b)
+		(_desk if id in ["orders", "reforms", "courts", "purse", "history"] else _bar).add_child(b)
 		_b[id] = b
 	hide()
 
 
 func open(campaign: Campaign) -> void:
 	c = campaign
+	_lay(Wars.now.map.art)
 	_walk.clear()
 	_note = {}
 	_wait = 0.0
@@ -106,6 +104,17 @@ func open(campaign: Campaign) -> void:
 		spot = c.armies[chosen].at
 	_color()
 	show()
+
+
+## Puts the map of this war on the desk.
+func _lay(art: String) -> void:
+	if art == _art:
+		return
+	_art = art
+	spot = Wars.now.first
+	_plate.texture = load(Style.art(art + "_map"))
+	_press.size = _plate.texture.get_size()
+	_wash.set_shader_parameter("land", load(Style.art(art + "_land")))
 
 
 func _color() -> void:
@@ -126,8 +135,9 @@ func _k() -> float:
 
 
 func place(t: String) -> Vector2:
-	var d: Vector2 = Campaign.TOWNS[t].at - MID
-	return size * 0.5 + Vector2(d.x * SQUEEZE, -d.y) * SCALE * _k()
+	var m: Dictionary = Wars.now.map
+	var d: Vector2 = Campaign.TOWNS[t].at - m.mid
+	return size * 0.5 + Vector2(d.x * m.squeeze, -d.y) * m.scale * _k()
 
 
 func _near(p: Vector2, reach := 60.0) -> String:
@@ -172,6 +182,10 @@ func act(t: String) -> void:
 		_answer("Pick a town", get_local_mouse_position())
 		return
 	spot = t
+	if c.owner[t] == Wars.NEUTRAL:
+		# The road leads out of the war, to money or to men.
+		press("purse")
+		return
 	var there := c.army_at(t)
 	if there and there.side == c.player:
 		_pick(c.armies.find(there))
@@ -251,8 +265,11 @@ func press(id: String) -> void:
 				wants.emit("save")
 			else:
 				_say(_why_no_depot(a), a.at if a and a.at != "" else spot, false)
-		"reforms", "orders", "history", "courts":
+		"reforms", "history", "courts", "purse":
 			wants.emit(id)
+		"orders":
+			if Orders.any():
+				wants.emit(id)
 		"week":
 			c.end_week()
 			_wait = 0.25
@@ -285,7 +302,7 @@ func _answer(text: String, at: Vector2) -> void:
 
 ## The answer to a signed paper, a decree or a promise.
 func answer_paper(text: String) -> void:
-	_say(text, army().at if army() and army().at != "" else "augsburg", true)
+	_say(text, army().at if army() and army().at != "" else Wars.now.first, true)
 
 
 ## The word that came of an event, or of a battle left to a general.
@@ -314,12 +331,12 @@ func hear(e: InputEvent) -> void:
 				return
 			# The first tap shows the plan. A second tap on the same town carries it out.
 			var there := c.army_at(t)
-			if t == spot or (there and there.side == c.player) or army() == null or c.can_march(army(), t) == 0:
+			if t == spot or (there and there.side == c.player) or army() == null or (c.can_march(army(), t) == 0 and c.owner[t] != Wars.NEUTRAL):
 				act(t)
 			else:
 				spot = t
 				main.sound.play("tap")
-				_say("Tap again to %s" % ("attack" if there else "march"), t, true)
+				_say("Tap again to %s" % ("open the Purse" if c.owner[t] == Wars.NEUTRAL else ("attack" if there else "march")), t, true)
 				_ring.col = Palette.WARN
 		return
 	if e is InputEventMouseMotion:
@@ -352,11 +369,11 @@ func hear(e: InputEvent) -> void:
 	elif e.is_action_pressed("plays"):
 		press("reforms")
 	elif e.is_action_pressed("select_all"):
-		press("orders")
+		press("orders" if Orders.any() else "purse")
 	elif e.is_action_pressed("find"):
 		press("history")
 	elif e.is_action_pressed("fast"):
-		press("courts")
+		press("purse" if c.courts.is_empty() else "courts")
 	elif e.is_action_pressed("pause"):
 		press("week")
 	elif e.is_action_pressed("menu"):
@@ -480,12 +497,18 @@ func _buttons() -> void:
 	# A court that wavers, or talks to Vienna, asks for a look.
 	var restless: bool = free and c.courts.keys().any(func(id): return Courts.stance(c, id) in [1, 2])
 	_b.courts.modulate = Color(1.25, 1.0, 0.85) if restless else Color.WHITE
+	_b.purse.visible = free and not c.purse.is_empty()
+	if _b.purse.visible:
+		_b.purse.text = hud._label("fast", "Purse %d" % c.purse.gold)
+		# The money does not reach, or the bankers and the landgrave have something to offer.
+		_b.purse.modulate = Color(1.3, 0.95, 0.8) if c.purse.gold + Purse.income(c) < Purse.due(c) else (Color(1.2, 1.13, 0.9) if Purse.CORPS.keys().any(func(id): return Purse.block(c, id) == "") else Color.WHITE)
 	_b.history.visible = free
 	_b.history.text = hud._label("find", "History")
-	_b.orders.visible = free
+	_b.orders.visible = free and Orders.any()
 	_b.orders.text = hud._label("select_all", "Orders")
-	var asked: bool = free and range(3).any(func(k): return Orders.open_on(c, k) != "" and c.can_answer(Orders.open_on(c, k)) and not Orders.open_on(c, k) in c.broken)
+	var asked: bool = _b.orders.visible and range(3).any(func(k): return Orders.open_on(c, k) != "" and c.can_answer(Orders.open_on(c, k)) and not Orders.open_on(c, k) in c.broken)
 	_b.orders.modulate = Color(1.2, 1.13, 0.9) if asked else Color.WHITE
+	_desk.reset_size()               # it does not shrink by itself when a button hides
 	_desk.position.y = 10.0 if size.x > size.y else 76.0
 	_b.week.visible = true
 	_b.week.text = hud._label("pause", "End week") if free else "The %s are moving" % Campaign.MEN[1 - c.player]
@@ -611,13 +634,20 @@ func _town(t: String, k: float) -> void:
 	draw_circle(p, big + 1.5, Palette.INK)
 	draw_circle(p, big, col)
 	draw_circle(p, big * 0.35, Color("e9dfc0"))
+	if c.owner[t] == Wars.NEUTRAL:
+		col = Palette.NEUTRAL
 	var px := 23 if w.worth > 20 else (19 if w.worth >= 6 else 17)
 	var wide := hud.title_font.get_string_size(w.name, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 	var at := p + Vector2(-wide * 0.5, big + 5.0 + px * 0.8 + (13.0 * k if c.army_at(t) else 0.0))
-	if t == "vienna":
-		at.y = p.y - big - 12.0         # Pressburg's name needs the room below
+	match w.get("label", ""):          # another name needs the room below
+		"up":
+			at.y = p.y - big - 12.0
+		"left":
+			at = p + Vector2(-wide - big - 12.0, px * 0.75)
 	draw_string_outline(hud.title_font, at, w.name, HORIZONTAL_ALIGNMENT_LEFT, -1, px, 6, Color("d8c79c", 0.85))
 	draw_string(hud.title_font, at, w.name, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Palette.INK)
+	if c.owner[t] == Wars.NEUTRAL:
+		return
 	# The ground around the town stands before its name.
 	_sign(Ground.at(t).kind, at + Vector2(-px * 0.62, -px * 0.32), px * 0.46)
 
@@ -660,7 +690,14 @@ func _figures(i: int, k: float) -> void:
 	var wave := sin(_clock * 2.2 + i) * 2.0
 	var f := foot - Vector2(0, 56) * k
 	var cloth := PackedVector2Array([f, f + Vector2(15, wave) * k, f + Vector2(29, 0) * k, f + Vector2(29, 18) * k, f + Vector2(15, 18 + wave) * k, f + Vector2(0, 18) * k])
-	if a.court != "":
+	if a.state != "":
+		# The flags of 1747 come from the sheet that the battlefield uses.
+		if _flags == null:
+			_flags = load(Style.art("flags"))
+		var fc := Vector2(_flags.get_width() / 4.0, _flags.get_height() / float(Nations.COATS.size()))
+		draw_texture_rect_region(_flags, Rect2(foot - Vector2(6, 60) * k, Vector2(32, 48) * k), Rect2(Vector2(fc.x * (int(_clock * 5.0 + i) % 4), fc.y * Nations.COATS.find(a.state)), fc), tone)
+		cloth.clear()
+	elif a.court != "":
 		_court_flag(a.court, f, wave, k, tone)
 	elif a.side == 0:
 		draw_colored_polygon(cloth, Color("e4dcc4") * tone)
@@ -671,8 +708,9 @@ func _figures(i: int, k: float) -> void:
 	else:
 		draw_colored_polygon(cloth, Color("c79a34") * tone)
 		draw_circle(f + Vector2(14, 9) * k, 4.5 * k, Palette.INK)
-	cloth.append(f)
-	draw_polyline(cloth, Palette.INK, 1.5, true)
+	if not cloth.is_empty():
+		cloth.append(f)
+		draw_polyline(cloth, Palette.INK, 1.5, true)
 	# The rows of a sheet are eight directions, and the columns are frames. See Sprites.
 	var row := 3 if a.side == 0 else 5
 	var frame := Sprites.FOOT_STAND
@@ -783,10 +821,10 @@ func _top() -> void:
 	_box(Rect2(x, 4, w, 64))
 	_put(Vector2(x + 260, 36), c.date(), 26, Palette.INK, hud.title_font, 240, HORIZONTAL_ALIGNMENT_CENTER)
 	var left := Campaign.WEEKS - c.week
-	_put(Vector2(x + 260, 60), "%d week%s to the truce" % [left, "" if left == 1 else "s"], 17, Palette.INK_SOFT, null, 240, HORIZONTAL_ALIGNMENT_CENTER)
+	_put(Vector2(x + 260, 60), "%d week%s to %s" % [left, "" if left == 1 else "s", Wars.now.end], 17, Palette.INK_SOFT, null, 240, HORIZONTAL_ALIGNMENT_CENTER)
 	for side in 2:
 		var bx := x + 18 + side * (w - 18 * 2 - 230)
-		_put(Vector2(bx, 32), "%s's will to fight  %d" % [["France", "Austria"][side], ceili(c.will[side])], 18)
+		_put(Vector2(bx, 32), "%s's will to fight  %d" % [Campaign.LAND[side], ceili(c.will[side])], 18)
 		draw_rect(Rect2(bx, 42, 230, 14), Color(Palette.INK, 0.25))
 		draw_rect(Rect2(bx, 42, 230 * c.will[side] / 100.0, 14), Palette.side(side))
 		draw_rect(Rect2(bx, 42, 230, 14), Palette.INK, false, 1.5)
@@ -800,7 +838,10 @@ func _panel() -> void:
 	var there := c.army_at(spot)
 	var fed := _lines
 	lines.append([t.name, 27, Palette.INK])
-	lines.append(["%s. Worth %d%s." % [["French", "Austrian"][c.owner[spot]], t.worth, ", with a depot" if spot in c.depots[c.owner[spot]] else ""], 18, Palette.INK_SOFT])
+	if c.owner[spot] == Wars.NEUTRAL:
+		_far(lines, t)
+		return
+	lines.append(["%s. Worth %d%s." % [Campaign.OF[c.owner[spot]], t.worth, ", with a depot" if spot in c.depots[c.owner[spot]] else ""], 18, Palette.INK_SOFT])
 	if there:
 		lines.append([there.title, 21, Palette.side(there.side).darkened(0.25)])
 		if there.side == c.player:
@@ -854,6 +895,23 @@ func _panel() -> void:
 		_threats(lines, a, spot)
 	elif a == null or c.can_march(a, spot) == 0:
 		lines.append(["Ground: %s" % Ground.KINDS[Ground.at(spot).kind].name.to_lower(), 18, Palette.INK_SOFT])
+	_sheet(lines)
+
+
+## A road that leads out of the war.
+func _far(lines: Array, t: Dictionary) -> void:
+	var line := ""
+	for word in t.far.split(" "):
+		if hud.font.get_string_size(line + word, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x > 276.0:
+			lines.append([line.strip_edges(), 18, Palette.INK])
+			line = ""
+		line += word + " "
+	lines.append([line.strip_edges(), 18, Palette.INK])
+	lines.append(["Neutral. No army may enter.", 18, Palette.INK_SOFT])
+	_sheet(lines)
+
+
+func _sheet(lines: Array) -> void:
 	var h := 20.0
 	for l in lines:
 		h += l[1] * 1.28
@@ -914,8 +972,10 @@ func advice() -> String:
 	if a == null or a.at == "" or a.steps > 1 or (a.steps == 1 and c.can_march(a, spot) == 0):
 		var next: CampaignArmy = free[0]
 		var where: String = Campaign.TOWNS[next.at].name
-		return "%s at %s can still march. %s" % [next.title, where, "Tap it." if touch else ("Click it." if mouse else "Press RB to pick it.")]
+		return "%s at %s can still march. %s" % [next.who(), where, "Tap it." if touch else ("Click it." if mouse else "Press RB to pick it.")]
 	var t: String = Campaign.TOWNS[spot].name
+	if c.owner[spot] == Wars.NEUTRAL:
+		return "%s to open the Purse: hired regiments and loans." % ("Tap it again" if touch else ("Click it" if mouse else "Press A"))
 	if c.can_march(a, spot) > 0:
 		var verb := "attack" if c.army_at(spot) else "march"
 		return ("Tap %s again to %s." if touch else ("Click %s to %s." if mouse else "Press A at %s to %s.")) % [t, verb]
@@ -923,7 +983,7 @@ func advice() -> String:
 		return Courts.refuses(c, a, spot) + ". Open Courts to win it back."
 	if spot != a.at:
 		return "%s is too far. Pick a town with an arrow." % t
-	return "%s is ready. %s A red arrow attacks. An army that stays holds its town." % [a.title, "Tap a town with an arrow." if touch else ("Click a town with an arrow." if mouse else "Move the stick to a town with an arrow.")]
+	return "%s is ready. %s A red arrow attacks. An army that stays holds its town." % [a.who(), "Tap a town with an arrow." if touch else ("Click a town with an arrow." if mouse else "Move the stick to a town with an arrow.")]
 
 
 ## How far down the left side is free. On a phone the bar sits in the other corner.

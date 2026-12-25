@@ -8,13 +8,14 @@ const INK := Color("1c2233")
 const INK_SOFT := Color("3b3a40")
 const FRANCE := Color("2b4678")
 const AUSTRIA := Color("a87a26")
+const NEUTRAL := Color("7d7568")
 const GOOD := Color("3f6a35")
 const WARN := Color("a8661a")
 const BAD := Color("8f2c22")
 
 
 static func side(s: int) -> Color:
-	return FRANCE if s == 0 else AUSTRIA
+	return [FRANCE, AUSTRIA, NEUTRAL][s]
 
 
 static func morale(m: float) -> Color:

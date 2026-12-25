@@ -28,10 +28,11 @@ const MIX := {
 	"au_light_horse": [20, 34, 38, 8, 0, 0, 0],
 	"fr_dragoon": [8, 16, 24, 30, 16, 6, 0],
 	"au_dragoon": [24, 32, 32, 12, 0, 0, 0],
+	"gb_heavy": [0, 0, 0, 0, 0, 0, 100],       # the Scots Greys
 	"fr_team": [6, 20, 24, 28, 14, 8, 0],
 	"au_team": [8, 26, 26, 26, 8, 6, 0],
 }
-const LIKE := {"heavy": "au_dragoon", "light_horse": "au_light_horse", "team": "au_team"}     # the German states: our guess
+const LIKE := {"heavy": "au_dragoon", "light_horse": "au_light_horse", "team": "au_team", "horse": "au_dragoon", "hussar": "fr_hussar"}     # the German states, and all horse of 1747: our guess
 
 
 ## The number sent to the sprite shader: the whole part is the color, the rest is a small change of shade.

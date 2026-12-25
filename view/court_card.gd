@@ -25,7 +25,7 @@ func _draw() -> void:
 	var font := get_theme_font("font")
 	var stance := Courts.stance(c, id)
 	var w := size.x - 28
-	var cell := Vector2(flags.get_width() / 4.0, flags.get_height() / 5.0)
+	var cell := Vector2(flags.get_width() / 4.0, flags.get_height() / float(Nations.COATS.size()))
 	var row := Nations.COATS.find({"bavaria": "ba", "wurttemberg": "wu", "saxony": "sa"}[id])
 	draw_texture_rect_region(flags, Rect2(size.x - 70, 6, 64, 64), Rect2(cell.x * 0.2, cell.y * (row + 0.1), cell.x * 0.72, cell.y * 0.58))
 	draw_string(title_font, Vector2(14, 36), l.name, HORIZONTAL_ALIGNMENT_LEFT, w - 60, 28, Palette.INK)

@@ -72,11 +72,11 @@ static func rider(uniform: String) -> Array:
 
 ## state: a place in Nations.COATS.
 static func cannon(state: int) -> Array:
-	return pair(Nations.COATS[state] + "_cannon", Vector2(144, 144), Vector2(2, 8), Vector2(72, 39))
+	return pair(Nations.GUNS[state] + "_cannon", Vector2(144, 144), Vector2(2, 8), Vector2(72, 39))
 
 
 static func flag(state: int) -> Array:
-	return pair("flags", Vector2(96, 144), Vector2(4, 5), Vector2(21, 3), 0.08, state, 3.0, 0.2)
+	return pair("flags", Vector2(96, 144), Vector2(4, Nations.COATS.size()), Vector2(21, 3), 0.08, state, 3.0, 0.2)
 
 
 static func tree() -> Array:

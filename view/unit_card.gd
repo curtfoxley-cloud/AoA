@@ -49,7 +49,8 @@ func _draw() -> void:
 		draw_circle(c, 5, Palette.INK)
 		draw_arc(c, 9, 0, TAU, 24, Palette.BAD, 2.5)
 		draw_line(c + Vector2(-6, 6), c + Vector2(6, -6), Palette.BAD, 2.5)
-	draw_string(font, Vector2(8, 56), r.name, HORIZONTAL_ALIGNMENT_LEFT, size.x - (34 if r.hold_fire else 12), 18, Palette.INK)
+	var room := size.x - (34 if r.hold_fire else 12)
+	draw_string(font, Vector2(8, 56), r.name, HORIZONTAL_ALIGNMENT_LEFT, room, CampRow.fit(font, r.name, room, 18), Palette.INK)
 	var word: String = Palette.morale_word(r) if r.state != Regiment.State.STEADY else Formations.FORM[r.next_form if r.changing() else r.form].name
 	if r.state == Regiment.State.STEADY:
 		word = {"Unlimber": "Deployed", "Limber": "Limbered"}.get(word, word)

@@ -6,7 +6,6 @@ extends RefCounted
 ## For each town the army could reach this week, and for staying, it adds up what the place offers and what it risks.
 ## The best total wins. The weights are below.
 
-const HEART := [["ulm", "milan"], ["vienna"]]     # towns each side must not lose
 const STAY := 1.0
 const LOSS := 22.0            # what a lost battle costs
 const SAFE := 1.0             # what a place is worth where a close enemy would lose
@@ -65,9 +64,9 @@ static func _worth(c: Campaign, a: CampaignArmy, t: String) -> float:
 			# Strong ground takes away a danger. It is no reason to sit there for ever.
 			w += clampf((0.45 - risk) * 9.0, -9.0, SAFE)
 	# The towns that must not fall. The nearer the enemy, the more an army belongs beside them.
-	for h in HEART[a.side]:
+	for h in Wars.now.heart[a.side]:
 		if c.owner[h] != a.side:
-			w -= 2.5 * Campaign.distance(t, h) if a.side == 1 or c.armies.find(a) == (0 if h == "ulm" else 1) else 0.0
+			w -= 2.5 * Campaign.distance(t, h) if a.side == 1 or c.side_armies(0).find(a) == Wars.now.heart[0].find(h) else 0.0
 			continue
 		var near := 99
 		for e in c.side_armies(foe):

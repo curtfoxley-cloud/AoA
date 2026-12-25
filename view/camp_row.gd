@@ -56,8 +56,15 @@ static func grade(xp: float) -> String:
 	return "Raw" if xp < 0.45 else ("Trained" if xp < 0.65 else ("Seasoned" if xp < 0.8 else "Veteran"))
 
 
+## The largest letters, up to px, that let a name fit its place.
+static func fit(f: Font, s: String, w: float, px: int) -> int:
+	while px > 13 and f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > w:
+		px -= 1
+	return px
+
+
 func _say(x: float, s: String, px := 19, col := Palette.INK, w := -1.0) -> void:
-	draw_string(font, Vector2(x, 28), s, HORIZONTAL_ALIGNMENT_LEFT, w, px, col)
+	draw_string(font, Vector2(x, 28), s, HORIZONTAL_ALIGNMENT_LEFT, w, fit(font, s, w, px) if w > 0.0 else px, col)
 
 
 func _draw() -> void:

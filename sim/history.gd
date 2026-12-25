@@ -7,6 +7,15 @@ extends RefCounted
 ##
 ## short: one line for the battle menu. text: the page. words: [the words, who said them, and when].
 
+## The page of the war on the table.
+static func war() -> Dictionary:
+	return History1747.CAMPAIGN if Wars.id == "1747" else CAMPAIGN
+
+
+static func place(t: String) -> Dictionary:
+	return History1747.PLACES[t] if Wars.id == "1747" else PLACES[t]
+
+
 const CAMPAIGN := {
 	"title": "The spring of 1809",
 	"text": ["Austria had lost to Napoleon in 1805. Now part of the French army was tied down in Spain. On 10 April 1809 the Austrians crossed the Inn into Bavaria. They did not declare war first.",

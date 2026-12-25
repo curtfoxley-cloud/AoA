@@ -1,6 +1,6 @@
 # The Age of Armies: prototype
 
-France fights Austria in 1809. Lead either side across the campaign map or in a single battle, or lead one French division through a short war. The computer runs the other side. There are three battlefields: the Danube, the Piave in Italy and the Laber in Bavaria. The engagements are invented. The setting is 1809.
+France fights Austria in 1809. Lead either side across the campaign map or in a single battle, or lead one French division through a short war. A second campaign puts you at the head of the Dutch Republic in 1747. The computer runs the other side. There are three battlefields: the Danube, the Piave in Italy and the Laber in Bavaria. The engagements are invented.
 
 ## Play on Steam Deck
 
@@ -34,6 +34,17 @@ France fights Austria in 1809. Lead either side across the campaign map or in a 
 | Camp | X | C | Camp button |
 | Build a depot | LT | Shift | Depot button |
 | End the week | Y | Space | End week button |
+
+## The Dutch war of 1747
+
+Choose New campaign, and then The Dutch Republic, 1747. The map works the same way. This is new:
+
+- You lead four allied armies against four French ones: two Dutch corps, the British and the Austrians. The French have more men.
+- **The Purse** (RT, or G) holds thousands of guilders. Rent regiments from Hesse-Kassel, borrow from the bankers of Frankfurt, sign a war tax or pay for recruits.
+- Hired regiments want money at once, pay each week, and a price for each dead man. If you do not pay them, they go home.
+- Loans come back week by week. Miss a payment, and the bankers trust you less.
+- Every town you lose sends its taxes to the French.
+- Hold Maastricht until winter quarters in September, with a will of 40 or more. Or break France's will to fight.
 
 ## The short war
 
@@ -98,7 +109,7 @@ Built with Godot 4.7.2, standard build. No add-ons.
     godot --headless --export-release "Steam Deck (Linux)"
     godot --headless --export-release "Web" && web/pack.sh
 
-See `docs/architecture.md` for the design decisions, and `docs/campaign.md` for the map, `docs/reforms.md` for reforms and nations, `docs/orders.md` for the Emperor's orders, `docs/ground.md` for the ground, `docs/confederation.md` for the German courts, `docs/austria.md` for the Austrian campaign, and `docs/history.md` for the sources of the history pages.
+See `docs/architecture.md` for the design decisions, and `docs/campaign.md` for the map, `docs/reforms.md` for reforms and nations, `docs/orders.md` for the Emperor's orders, `docs/dutch_war.md` and `docs/purse.md` for the war of 1747, `docs/ground.md` for the ground, `docs/confederation.md` for the German courts, `docs/austria.md` for the Austrian campaign, and `docs/history.md` for the sources of the history pages.
 
 ## Credits
 

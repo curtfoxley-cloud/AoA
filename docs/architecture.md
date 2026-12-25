@@ -78,6 +78,8 @@ A regiment hit by two batteries within 25 seconds takes a larger morale shock. T
 
 Reforms and national character reach a battle as boons on a regiment. The battle knows nothing of ministries. See `docs/reforms.md`.
 
+The game has two campaigns, and one war is on the table at a time. `Wars` holds everything that differs between them. See `docs/dutch_war.md`.
+
 `Division` holds a general and his regiments. `War` (the short war) and `CampaignArmy` build on it, so camp, recruits, colonels and battle reports work the same in both. See `docs/campaign.md`.
 
 ## 6. Controller input

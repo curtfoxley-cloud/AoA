@@ -4,7 +4,7 @@ render_mode unshaded;
 // Colors the engraved map by owner, as a printer's hand would: a pale wash, and a strong line of color inside each border.
 uniform sampler2D land : filter_nearest, repeat_disable;
 uniform float owner[32];
-uniform vec3 wash[2];
+uniform vec3 wash[3];
 uniform vec2 cell = vec2(0.0011, 0.0025);
 
 float at(vec2 uv) {
