@@ -21,6 +21,7 @@ France fights Austria in 1809. Lead either side across the campaign map or in a 
 - **Reforms** change how your regiments fight. A decree costs will and takes weeks. Then each army stays a week in a supplied town to drill it. The other side reforms too.
 - **Ground** decides battles. Signs on the map show heights, mountain valleys and river crossings. The army that holds a town gets that ground in the battle.
 - **History** pages tell what really happened at each town, with words from people of the time.
+- **Landmarks** stand beside 44 towns, drawn as they looked in the year of the war. A battle near one opens with a look at it. Any press skips the look.
 - The Emperor sends **orders**. Each one earns a lasting reward and opens the next. Promise a date for more glory, or refuse and pay.
 - **Courts** shows the kings of Bavaria, Württemberg and Saxony. Each king trusts you more or less, and the screen says why. Promise land, set the levy, ask the Emperor to write, or threaten. A king who loses trust holds his division back. If trust stays very low for weeks, he signs with Austria and his division fights you. If you lead Austria, you do the opposite: offer land, send silver or speak to the people, until a king signs with you.
 - Each nation fights in its own way. A steady Austrian column throws back horse. French regiments change formation faster, but green ones shake sooner.

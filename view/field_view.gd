@@ -4,18 +4,24 @@ extends Node3D
 ## GroundSheet draws the maps of fields, roads and woods when a battle opens. The plants follow, because they read those maps.
 
 var terrain: BattleTerrain
+var _town := ""              # the town behind the lines, if the battle has one
+var _town_at := Vector2.INF
 var _sheet: GroundSheet
 var _mat: ShaderMaterial
 
 
-func build(t: BattleTerrain) -> void:
+func build(t: BattleTerrain, scenario := "") -> void:
 	terrain = t
 	for c in get_children():
 		c.queue_free()
+	_town = Ground.town_of(scenario)
+	_town_at = Ground.town_at(scenario, t.size) if _town != "" else Vector2.INF
 	_ground()
 	_woods()
 	_village()
 	_bridges()
+	if _town != "":
+		_skyline()
 	if DisplayServer.get_name() == "headless":
 		_plants(null)
 		return
@@ -123,7 +129,7 @@ func _woods() -> void:
 	for i in 420:
 		var p := Vector2(rng.randf_range(-560, terrain.size.x + 560), rng.randf_range(-560, terrain.size.y + 560))
 		if not Rect2(Vector2(-25, -25), terrain.size + Vector2(50, 50)).has_point(p):
-			if terrain.river_at(p).gap > 8.0:
+			if terrain.river_at(p).gap > 8.0 and p.distance_to(_town_at) > 175.0:
 				spots.append([p, rng.randi() % 4 if rng.randf() < 0.7 else 6 + rng.randi() % 2])
 	# Mulberries edge the vineyards.
 	for v in terrain.vines:
@@ -210,6 +216,49 @@ func _bridges() -> void:
 			var z := at(c.pos + side) - at(c.pos - side)
 			var up := z.cross(x).normalized()
 			b.transform = Transform3D(Basis(x.normalized(), up, x.normalized().cross(up)), (at(c.pos + c.across * (c.w + 7.0), 0.15) + at(c.pos - c.across * (c.w + 7.0), 0.15)) * 0.5)
+
+
+## The town that the battle is fought for: roofs around its great building.
+func _skyline() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(_town)
+	var wide: bool = Landmarks.LIST.get(_town, {}).get("wide", false)
+	var inner := 88.0 if wide else 58.0
+	var spots: Array[Transform3D] = []
+	for i in 400:
+		if spots.size() >= 54:
+			break
+		var a := rng.randf() * TAU
+		var p := _town_at + Vector2(cos(a) * 1.35, sin(a) * 0.72) * (inner + rng.randf() * 82.0)
+		if terrain.on_road(p) or terrain.river_at(p).gap < 12.0 or p.distance_to(_town_at) < inner or Rect2(Vector2(-30, -30), terrain.size + Vector2(60, 60)).has_point(p):
+			continue
+		if spots.any(func(t): return Vector2(t.origin.x, t.origin.z).distance_to(p) < 14.0):
+			continue
+		var turn := roundf(a / 0.5) * 0.5 + rng.randf_range(-0.12, 0.12)
+		spots.append(Transform3D(Basis(Vector3.UP, turn).scaled(Vector3.ONE * rng.randf_range(0.85, 1.15)), Vector3(p.x, terrain._raw_height(p) - 0.5, p.y)))
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = Buildings.house()
+	mm.instance_count = spots.size()
+	for i in spots.size():
+		mm.set_instance_transform(i, spots[i])
+	var n := MultiMeshInstance3D.new()
+	n.multimesh = mm
+	n.material_override = Buildings.paint()
+	add_child(n)
+	if not Landmarks.has(_town):
+		var church := _add(Buildings.church(), Buildings.paint())
+		church.transform = Transform3D(Basis(Vector3.UP, 0.5), Vector3(_town_at.x, terrain._raw_height(_town_at) - 0.4, _town_at.y))
+		return
+	var mats := Sprites.landmark(_town, wide)
+	var buf := Sprites.blank(1)
+	# It turns its front to the field, and a little aside.
+	var front := (terrain.size * 0.5 - _town_at).angle() - 0.45
+	Sprites.put(buf, 0, Vector3(_town_at.x, terrain._raw_height(_town_at), _town_at.y), front, 0, 1.14)
+	Sprites.multi(self, 1, mats[1]).multimesh.buffer = buf
+	var pic := Sprites.multi(self, 1, mats[0])
+	pic.multimesh.mesh.subdivide_depth = 18          # the shader bends the picture at the ground line
+	pic.multimesh.buffer = buf
 
 
 func _kind(map: Image, p: Vector2) -> int:

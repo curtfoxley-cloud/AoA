@@ -435,7 +435,7 @@ func ground() -> Dictionary:
 
 
 func battlefield() -> String:
-	return Ground.id_of(ground().kind, TOWNS[pending.at].region, defender().side, pending.at + pending.from)
+	return Ground.id_of(ground().kind, TOWNS[pending.at].region, defender().side, pending.at + pending.from) + ":" + pending.at
 
 
 func open_battle() -> Battle:

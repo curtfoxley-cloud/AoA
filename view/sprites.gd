@@ -79,6 +79,14 @@ static func flag(state: int) -> Array:
 	return pair("flags", Vector2(96, 144), Vector2(4, Nations.COATS.size()), Vector2(21, 3), 0.08, state, 3.0, 0.2)
 
 
+## A town's great building, drawn from eight sides.
+static func landmark(town: String, wide: bool) -> Array:
+	var mats := pair("landmark_" + town, Vector2(320, 320), Vector2(1, 8), Vector2(160, 66), 0.82 if wide else 0.6, -1.0, 4.0, 0.0)
+	mats[0].set_shader_parameter("broad", true)
+	mats[0].set_shader_parameter("mud", 0.0)
+	return mats
+
+
 static func tree() -> Array:
 	return pair("trees", Vector2(192, 192), Vector2(8, 1), Vector2(96, 18), 0.10, 0, 3.0, -0.7)
 

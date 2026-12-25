@@ -244,7 +244,7 @@ func open_menu(title: String, lines: Array, choices: Array, table: Array = [], w
 
 
 ## A page of history. It can be left with one press.
-func open_history(title: String, page: Dictionary, back: Array, other := []) -> void:
+func open_history(title: String, page: Dictionary, back: Array, other := [], town := "") -> void:
 	open_menu(title, page.text, [back] if other.is_empty() else [back, other, ["new", "Back"]], [], 0.0)
 	back_choice = back[0] if other.is_empty() else "new"
 	var at := page.text.size() as int + 1
@@ -263,6 +263,40 @@ func open_history(title: String, page: Dictionary, back: Array, other := []) -> 
 		_menu_box.add_child(box)
 		_menu_box.move_child(box, at)
 		at += 1
+	if Landmarks.has(town):
+		_menu_box.add_child(_landmark_row(town))
+		_menu_box.move_child(_menu_box.get_child(-1), 1)
+
+
+## The picture of a landmark, with its name and its story beside it.
+func _landmark_row(town: String) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+	var sheet: Texture2D = load(Style.art("landmarks"))
+	var cut := AtlasTexture.new()
+	cut.atlas = sheet
+	cut.region = Landmarks.cell(town, sheet.get_size())
+	var pic := TextureRect.new()
+	pic.texture = cut
+	pic.custom_minimum_size = Vector2(150, 150)
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.modulate = Color(0.95, 0.90, 0.80)
+	row.add_child(pic)
+	var box := VBoxContainer.new()
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 2)
+	for part in [[Landmarks.LIST[town].name, title_font, 25, Palette.INK], [Landmarks.LIST[town].note, font, 19, Palette.INK_SOFT]]:
+		var t := Label.new()
+		t.text = part[0]
+		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		t.custom_minimum_size.x = 472
+		t.add_theme_font_override("font", part[1])
+		t.add_theme_font_size_override("font_size", part[2])
+		t.add_theme_color_override("font_color", part[3])
+		box.add_child(t)
+	row.add_child(box)
+	return row
 
 
 ## The playbook. Cards stand in rows of four, and the suggested play has the focus.

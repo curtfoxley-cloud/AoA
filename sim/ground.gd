@@ -5,8 +5,8 @@ extends RefCounted
 ## A town has a kind of ground. A road that crosses a river just before the town has its own entry: whoever holds
 ## the town then fights behind that river. The map shows the ground, odds() counts it, and field() builds it.
 ##
-## A battlefield is named by a short text: "ground:KIND:REGION:HOLDER:SEED". The same text always builds the same field,
-## so a save needs only the text. HOLDER is the side that defends. The French always start in the south.
+## A battlefield is named by a short text: "ground:KIND:REGION:HOLDER:SEED:TOWN". The same text always builds the same field,
+## so a save needs only the text. HOLDER is the side that defends. TOWN only sets which town shows behind that side. The French always start in the south.
 
 const KINDS := {
 	"open": {"name": "Open fields", "note": "No help to a defender", "worth": 1.00},
@@ -104,6 +104,18 @@ static func is_id(id: String) -> bool:
 
 static func id_of(kind: String, region: String, holder: int, town: String) -> String:
 	return "ground:%s:%s:%d:%d" % [kind, region, holder, absi(hash(town)) % 1000]
+
+
+## The town that stands behind the holder's line, or nothing. Saves from before the landmarks do not name it.
+static func town_of(id: String) -> String:
+	var p := id.split(":")
+	return p[5] if is_id(id) and p.size() > 5 else ""
+
+
+## The middle of that town, outside the field and behind the holder.
+static func town_at(id: String, size: Vector2) -> Vector2:
+	var x := size.x * (0.5 + (float(read(id).seed % 7) - 3.0) * 0.05)
+	return Vector2(x, -Landmarks.FAR if read(id).holder == 1 else size.y + Landmarks.FAR)
 
 
 static func read(id: String) -> Dictionary:

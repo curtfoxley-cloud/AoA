@@ -48,6 +48,7 @@ var charge_armed := false
 var focus := Vector2(800, 850)
 var yaw := 0.0
 var zoom := 170.0
+var _glance := 1.0            # 0 to 1: the look at the town when a battle opens. Any press ends it.
 var _debt := 0.0
 var _save_in := AUTOSAVE_EVERY
 var _placing := false
@@ -175,7 +176,7 @@ func _load_battle(b: Battle) -> void:
 	_spoken.clear()
 	_debt = 0.0
 	Sprites.forget()
-	field.build(b.terrain)
+	field.build(b.terrain, b.scenario)
 	troops.build(b, field)
 	marks.field = field
 	hud.new_battle()
@@ -187,6 +188,7 @@ func _load_battle(b: Battle) -> void:
 	zoom = 170.0
 	paused = true
 	fast_lock = false
+	_glance = 1.0
 
 
 # --- Menus ------------------------------------------------------------------
@@ -303,6 +305,11 @@ func _begin() -> void:
 	hud.close_menu()
 	if battle.time == 0.0:
 		hud.say("Time is stopped. Give your orders, then resume.", Palette.FRANCE)
+		var town := Ground.town_of(battle.scenario)
+		if town != "":
+			_glance = 0.0
+			var there := "%s lies behind %s line." % [Campaign.TOWNS.get(town, {"name": "The town"}).name, "your" if Ground.read(battle.scenario).holder == battle.player else "the enemy"]
+			hud.say(("%s. %s" % [Landmarks.LIST[town].name, there]) if Landmarks.has(town) else there, Palette.INK)
 
 
 # --- The war ----------------------------------------------------------------
@@ -941,7 +948,7 @@ func _campaign_choice(part: PackedStringArray) -> void:
 			var t := part[2] if part.size() > 2 else ""
 			var back := ["campaign:fight_menu", "Back"] if not campaign.pending.is_empty() else ["campaign:map", "To the map" if t == "" else "Back to the map"]
 			var page: Dictionary = (History.war() if campaign.lead == "" else History1747.KASSEL) if t == "" else History.place(t)
-			hud.open_history(page.title if t == "" else Campaign.TOWNS[t].name.trim_prefix("To "), page, back)
+			hud.open_history(page.title if t == "" else Campaign.TOWNS[t].name.trim_prefix("To "), page, back, [], t)
 		"fight_menu":
 			_battle_menu()
 		"rules":
@@ -1249,6 +1256,7 @@ func _process(dt: float) -> void:
 		_save_in -= dt
 		if _save_in <= 0.0:
 			_autosave()
+	_glance = minf(1.0, _glance + dt / 4.2)
 	_place_camera()
 	troops.update(ran, clampf(_debt / Battle.TICK, 0.0, 1.0))
 	_look()
@@ -1287,9 +1295,22 @@ func _place_camera() -> void:
 	var pitch := lerpf(0.52, 0.82, clampf((zoom - 45.0) / 560.0, 0.0, 1.0))
 	var at := field.at(focus)
 	var back := Vector3(sin(-yaw), 0, cos(-yaw)) * cos(pitch) + Vector3.UP * sin(pitch)
-	camera.position = at + back * zoom
+	var eye := at + back * zoom
+	var facing := yaw
+	if _glance < 1.0:
+		# A battle opens with a look at the town. Then the view moves back to the player's line.
+		var g := smoothstep(0.42, 1.0, _glance)
+		var town := Ground.town_at(battle.scenario, battle.terrain.size)
+		var out := (battle.terrain.size * 0.5 - town).normalized().rotated(0.12 + 0.10 * _glance)
+		var mark := Vector3(town.x, battle.terrain._raw_height(town) + 34.0, town.y)
+		var from := mark + Vector3(out.x, 0.46, out.y) * 330.0
+		eye = from.lerp(eye, g)
+		at = mark.lerp(at, g)
+		var way := at - eye
+		facing = atan2(way.x, -way.z)
+	camera.position = eye
 	camera.look_at(at)
-	Sprites.face_camera(yaw)
+	Sprites.face_camera(facing)
 
 
 func reticle_point() -> Vector2:
@@ -1771,6 +1792,10 @@ func _unhandled_input(e: InputEvent) -> void:
 	if map.visible:
 		map.hear(e)
 		return
+	if _glance < 1.0 and e.is_pressed():
+		# The press skips the look at the town, and then does its own work.
+		_glance = 1.0
+		_place_camera()
 	if e is InputEventScreenTouch or e is InputEventScreenDrag:
 		_touch(e)
 		return

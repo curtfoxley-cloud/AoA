@@ -22,6 +22,9 @@ var spot := ""                 # town under the pointer
 var _paper: TextureRect
 var _plate: TextureRect
 var _art := ""                 # the map that lies on the desk
+var _marks: Texture2D          # the landmarks, and where each one stands on this screen
+var _marks_at := {}
+var _marks_for := []
 var _flags: Texture2D
 var _press: SubViewport        # colors the map when a town changes hands
 var _wash: ShaderMaterial
@@ -555,6 +558,8 @@ func _draw() -> void:
 	for t in c.flooded:
 		_water(place(t), k)
 	for t in Campaign.TOWNS:
+		_landmark(t, k)
+	for t in Campaign.TOWNS:
 		_town(t, k)
 	_ring_mark(k)
 	_plan(k)
@@ -647,6 +652,79 @@ func _sign(kind: String, p: Vector2, s: float, turn := 0.0) -> void:
 					draw_line(line[i], line[i] + Vector2(-0.02 * s, (0.5 * s + p.y - line[i].y) * 0.75), ink, 1.3, true)
 
 
+## The town's great building stands beside it, wherever it covers least.
+func _landmark(t: String, k: float) -> void:
+	if not Landmarks.has(t):
+		return
+	if _marks == null:
+		_marks = load(Style.art("landmarks"))
+	if _marks_for != [size, Wars.id]:
+		_set_landmarks(k)
+	var r: Rect2 = _marks_at[t]
+	var lit := t == spot
+	draw_set_transform(Vector2(r.get_center().x, r.end.y - r.size.y * 0.06), 0, Vector2(1, 0.22))
+	draw_circle(Vector2.ZERO, r.size.x * 0.44, Color(0.12, 0.09, 0.05, 0.26))
+	draw_set_transform(Vector2.ZERO)
+	draw_texture_rect_region(_marks, r, Landmarks.cell(t, _marks.get_size()), Color(1.05, 1.0, 0.90) if lit else Color(0.93, 0.87, 0.76))
+
+
+func _set_landmarks(k: float) -> void:
+	_marks_for = [size, Wars.id]
+	_marks_at.clear()
+	k = maxf(0.85, k)
+	var roads := PackedVector2Array()
+	for r in Campaign.ROADS:
+		roads.append_array(_road(r[0], r[1]))
+	var full: Array[Rect2] = []
+	var camps: Array[Rect2] = []          # where an army would stand
+	for t in Campaign.TOWNS:
+		var big := _size_of(t, k)
+		full.append(Rect2(place(t) - Vector2.ONE * (big + 3.0), Vector2.ONE * (big + 3.0) * 2.0))
+		full.append(_name_box(t, k))
+		camps.append(Rect2(place(t) + Vector2(-27, -64) * k, Vector2(60, 66) * k))
+	for t in Campaign.TOWNS:
+		if not Landmarks.has(t):
+			continue
+		var side := (58.0 if Campaign.TOWNS[t].worth > 9 else 48.0) * k
+		var gap := _size_of(t, k) + side * 0.5
+		var best := INF
+		for way in [Vector2(1, -0.45), Vector2(-1, -0.45), Vector2(0.75, -0.95), Vector2(-0.75, -0.95), Vector2(0, -1.05), Vector2(1.1, 0.1), Vector2(-1.1, 0.1), Vector2(1.45, -0.3), Vector2(-1.45, -0.3), Vector2(1.7, 0.2), Vector2(-1.7, 0.2), Vector2(1.3, 0.7), Vector2(-1.3, 0.7)]:
+			var r := Rect2(place(t) + way * gap - Vector2.ONE * side * 0.5, Vector2.ONE * side)
+			var cost: float = way.length() * 9.0
+			for o in full:
+				cost += r.intersection(o).get_area() / (side * side) * 90.0
+			for o in camps:
+				cost += r.intersection(o).get_area() / (side * side) * 34.0
+			for p in roads:
+				cost += 1.6 if r.grow(-side * 0.12).has_point(p) else 0.0
+			if not Rect2(Vector2(8, 60), size - Vector2(16, 190)).encloses(r):
+				cost += 60.0
+			if cost < best:
+				best = cost
+				_marks_at[t] = r
+		full.append(_marks_at[t])
+
+
+func _name_size(t: String) -> int:
+	var worth: int = Campaign.TOWNS[t].worth
+	return 23 if worth > 20 else (19 if worth >= 6 else 17)
+
+
+## Where the name of a town is written.
+func _name_box(t: String, k: float) -> Rect2:
+	var p := place(t)
+	var big := _size_of(t, k)
+	var px := _name_size(t)
+	var wide := hud.title_font.get_string_size(Campaign.TOWNS[t].name, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	var at := p + Vector2(-wide * 0.5, big + 5.0 + px * 0.8)
+	match Campaign.TOWNS[t].get("label", ""):          # another name needs the room below
+		"up":
+			at.y = p.y - big - 12.0
+		"left":
+			at = p + Vector2(-wide - big - 12.0, px * 0.75)
+	return Rect2(at - Vector2(0, px * 0.8), Vector2(wide, px))
+
+
 func _town(t: String, k: float) -> void:
 	var w: Dictionary = Campaign.TOWNS[t]
 	var p := place(t)
@@ -662,14 +740,11 @@ func _town(t: String, k: float) -> void:
 	draw_circle(p, big * 0.35, Color("e9dfc0"))
 	if c.owner[t] == Wars.NEUTRAL:
 		col = Palette.NEUTRAL
-	var px := 23 if w.worth > 20 else (19 if w.worth >= 6 else 17)
-	var wide := hud.title_font.get_string_size(w.name, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
-	var at := p + Vector2(-wide * 0.5, big + 5.0 + px * 0.8 + (13.0 * k if c.army_at(t) else 0.0))
-	match w.get("label", ""):          # another name needs the room below
-		"up":
-			at.y = p.y - big - 12.0
-		"left":
-			at = p + Vector2(-wide - big - 12.0, px * 0.75)
+	var px := _name_size(t)
+	var box := _name_box(t, k)
+	var at := Vector2(box.position.x, box.end.y - px * 0.2)
+	if c.army_at(t) and w.get("label", "") == "":
+		at.y += 13.0 * k
 	draw_string_outline(hud.title_font, at, w.name, HORIZONTAL_ALIGNMENT_LEFT, -1, px, 6, Color("d8c79c", 0.85))
 	draw_string(hud.title_font, at, w.name, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Palette.INK)
 	if c.owner[t] == Wars.NEUTRAL:

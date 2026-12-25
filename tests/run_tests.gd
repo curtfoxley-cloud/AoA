@@ -2124,3 +2124,23 @@ func test_the_verdict_on_the_regent() -> void:
 	d.kassel.gold = 200
 	ok(d.start_reform("hk_rods") and d.kassel.gold < 200, "one is signed")
 	Campaign.use("1809")
+
+
+func test_landmarks_stand_where_they_should() -> void:
+	var cells := {}
+	for t in Landmarks.LIST:
+		var l: Dictionary = Landmarks.LIST[t]
+		cells[l.cell] = true
+		ok(Wars.LIST.values().any(func(w): return w.towns.has(t)), "%s is a town on a map" % t)
+		ok(ResourceLoader.exists("res://assets/art/landmark_%s.png" % t), "%s has its picture" % t)
+		ok(l.cell >= 0 and l.cell < Landmarks.COLUMNS * Landmarks.ROWS and l.name != "" and l.note != "", "%s has a cell, a name and a story" % t)
+	ok(cells.size() == Landmarks.LIST.size(), "no two landmarks share a picture")
+	for holder in 2:
+		var id := Ground.id_of("river", "danube", holder, "vienna") + ":vienna"
+		var size := Scenarios.start(id, 3, true).terrain.size
+		var at := Ground.town_at(id, size)
+		ok(Ground.town_of(id) == "vienna", "the battlefield names its town")
+		ok(not Rect2(Vector2.ZERO, size).has_point(at) and (at.y < 0.0) == (holder == 1), "the town lies behind the holder, off the field")
+	# A save from before the landmarks has no town in its name. It must still open, and as the same field.
+	var old := Ground.id_of("hill", "bavaria", 1, "ulm")
+	ok(Ground.town_of(old) == "" and Ground.field(old).hills[0].pos == Ground.field(old + ":ulm").hills[0].pos, "an old battlefield is unchanged")
