@@ -1,0 +1,137 @@
+class_name Reforms
+extends RefCounted
+## Military reforms. Each one changes how regiments fight, and each has a price that lasts.
+##
+## A reform goes through two steps:
+##   1. The capital decrees it. That costs will to fight, sometimes recruits, and takes weeks. One decree runs at a time.
+##   2. An army drills it. It takes a week in a town with supplies, without a march. One reform a week.
+## Reforms with "state" need no drill. They change the whole state at once.
+## After a lost battle nobody defends the old ways, so for three weeks a decree costs half the will.
+##
+## side     0 France, 1 Austria          arms    which regiments change
+## will     price in will to fight       recruits  price for each army
+## weeks    from the decree to the drill
+## gain, cost   what the player reads    boons   see Regiment.boon()
+## power    what it adds to a regiment when a general fights the battle alone. An estimate.
+## state    {reach, draft, raw}: roads for wagons, share of recruits, experience of a recruit
+## not      a reform that rules this one out
+## gift     no decree brings it. An event does.
+## letter   what a soldier writes home once an army has drilled it. All invented.
+## docs/reforms.md says what each one rests on.
+
+const LINE := [Formations.Arm.LINE_INFANTRY]
+const FOOT := [Formations.Arm.LINE_INFANTRY, Formations.Arm.LIGHT_INFANTRY]
+const HORSE := [Formations.Arm.HEAVY_CAVALRY, Formations.Arm.LIGHT_CAVALRY]
+const HEAVY := [Formations.Arm.HEAVY_CAVALRY]
+const GUNS := [Formations.Arm.ARTILLERY]
+const ALL := [0, 1, 2, 3, 4]
+
+const LIST := {
+	"skirmish": {"side": 0, "name": "Skirmish school", "arms": LINE, "will": 4, "weeks": 2,
+		"gain": "Line regiments may fight in skirmish order.", "cost": "They hit 6% less hard hand to hand.",
+		"letter": "A baker's son from Lyon writes: \"They told us to lie down and shoot. I have waited for that order since April.\"",
+		"text": "Every battalion already has one company of voltigeurs who fight in open order. Now the whole regiment learns it.",
+		"power": 1.02, "boons": {"open": 2.0, "steel": 0.94}},
+	"columns": {"side": 0, "name": "Assault columns", "arms": LINE, "will": 3, "weeks": 1, "not": "fire_drill",
+		"gain": "Columns hit 18% harder.", "cost": "Cannon shot kills 20% more men in a column.",
+		"letter": "A drummer writes: \"From inside the column you see only the pack in front of you. That is a mercy.\"",
+		"text": "Raw men will not hold a thin line. In a deep column they feel brave. At Wagram, Macdonald will take one of 8,000 men at the enemy center.",
+		"power": 1.03, "boons": {"column": 1.18, "deep": 1.20}},
+	"fire_drill": {"side": 0, "name": "Fire drill", "arms": FOOT, "will": 5, "weeks": 2, "not": "columns",
+		"gain": "The foot loads 12% faster.", "cost": "One recruit in twelve stays home.",
+		"letter": "A corporal writes: \"I can load in the dark now. My wife says I do it in my sleep.\"",
+		"text": "Many conscripts have hardly fired a live round before their first battle. Give them powder and a target.",
+		"power": 1.05, "boons": {"load": 1.12}, "state": {"draft": 0.92}},
+	"regiment_guns": {"side": 0, "name": "Guns for the regiments", "arms": LINE, "will": 4, "weeks": 2,
+		"gain": "Two light guns fire canister with each line regiment.", "cost": "The regiments march 6% slower.",
+		"letter": "A grenadier writes: \"We named ours Josephine. She is loud and she never misses supper.\"",
+		"text": "The Emperor took these guns away in 1803. In June 1809 he gave them back, because young infantry needs their noise beside it.",
+		"power": 1.05, "boons": {"guns": 2.0, "march": 0.94}},
+	"horse_teams": {"side": 0, "name": "Better gun teams", "arms": GUNS, "will": 2, "recruits": 150, "weeks": 2,
+		"gain": "Batteries limber 30% faster and move 20% faster.", "cost": "Each army gives up 150 recruits.",
+		"letter": "A driver writes: \"The captain asks how fast we can go. I ask him how much he likes his hat.\"",
+		"text": "More horses to a gun, and drivers who are soldiers. A battery that moves fast can shoot twice in one battle, from two places.",
+		"power": 1.04, "boons": {"form": 0.70, "march": 1.20}},
+	"remounts": {"side": 0, "name": "Remount depots", "arms": HORSE, "will": 2, "recruits": 150, "weeks": 2,
+		"gain": "Horse regiments tire 25% more slowly.", "cost": "Each army gives up 150 recruits.",
+		"letter": "A hussar writes: \"My new horse belonged to a count. He still looks at me as if I should bow.\"",
+		"text": "Austria is full of good horses, and the owners have run away. Collect them, feed them, and let the tired ones rest.",
+		"power": 1.05, "boons": {"wind": 0.75}},
+	"officers": {"side": 0, "name": "Officers from the ranks", "arms": ALL, "will": 3, "weeks": 1,
+		"gain": "Losses shake regiments 5% less, and they learn faster.", "cost": "Colonels lead from the front. More of them fall.",
+		"letter": "A new lieutenant writes: \"Yesterday I stole the captain's chicken. Today I must punish the man who did it.\"",
+		"text": "Schools cannot make officers fast enough. Sergeants can. They know the men, and the men know them.",
+		"power": 1.04, "boons": {"nerve": 0.95, "learn": 1.2, "risk": 1.35}},
+	"march_battalions": {"side": 0, "name": "March battalions", "will": 3, "weeks": 2,
+		"gain": "Recruits drill on the road and arrive less raw.", "cost": "One recruit in ten arrives too late.",
+		"letter": "A conscript writes: \"We learned to turn left at Metz and to turn right at Ulm. In Vienna we may learn to stop.\"",
+		"text": "Conscripts join a battalion at the depot, and drill each evening on the road to the army.",
+		"state": {"raw": 0.12, "draft": 0.90}},
+	"wagon_train": {"side": 0, "name": "The wagon train", "will": 4, "recruits": 150, "weeks": 2,
+		"gain": "Wagons reach five roads from a depot, not four.", "cost": "Each army gives up 150 recruits as drivers.",
+		"letter": "A baker writes: \"The bread reached the men still warm. An old sergeant wept, and then he asked for butter.\"",
+		"text": "Hired drivers let the army starve in Poland. Since 1807 soldiers drive the bread wagons. There are too few of them.",
+		"state": {"reach": 1}},
+
+	"masses": {"side": 0, "gift": true, "name": "Closed masses", "arms": FOOT, "will": 0, "weeks": 0,
+		"gain": "A steady column throws back horse, like an Austrian mass.", "cost": "The foot marches 3% slower.",
+		"letter": "A sergeant writes: \"We stand so close that when one man sneezes, forty say bless you.\"",
+		"text": "It comes from a captured Austrian drill book.",
+		"power": 1.03, "boons": {"mass": 2.8, "march": 0.97}},
+
+	"backplates": {"side": 1, "name": "Backplates", "arms": HEAVY, "will": 2, "weeks": 2,
+		"gain": "Heavy horse hits 12% harder.", "cost": "It moves 4% slower.",
+		"text": "Austrian cuirassiers wear iron only in front. In a long fight that costs them dearly.",
+		"power": 1.05, "boons": {"steel": 1.12, "march": 0.96}},
+	"live_fire": {"side": 1, "name": "Target practice", "arms": FOOT, "will": 3, "weeks": 2,
+		"gain": "The foot shoots 7% better.", "cost": "It costs powder and will.",
+		"text": "The drill book of 1807 says each man must hit the target to stay in the ranks. Now they mean it.",
+		"power": 1.04, "boons": {"aim": 1.07}},
+	"massed_guns": {"side": 1, "name": "Guns under one hand", "arms": GUNS, "will": 3, "weeks": 2,
+		"gain": "Batteries fire 10% faster.", "cost": "They move 10% slower.",
+		"text": "Since 1808 the guns stand in batteries. Now one officer directs them all.",
+		"power": 1.05, "boons": {"load": 1.10, "march": 0.90}},
+	"militia": {"side": 1, "name": "Militia in the line", "will": 2, "weeks": 1,
+		"gain": "Austria gets 15% more recruits.", "cost": "They arrive raw.",
+		"text": "The Landwehr drilled on Sundays. Now its men fill the gaps in the regular regiments.",
+		"state": {"draft": 1.15, "raw": -0.08}},
+	"young_officers": {"side": 1, "name": "Younger officers", "arms": ALL, "will": 4, "weeks": 2,
+		"gain": "Losses shake regiments 5% less.", "cost": "The court does not like it.",
+		"text": "Old colonels go home with a pension. The Emperor asks if the new men are patriots for him.",
+		"power": 1.03, "boons": {"nerve": 0.95}},
+}
+
+
+static func of(side: int) -> Array:
+	return LIST.keys().filter(func(id): return LIST[id].side == side and not LIST[id].get("gift", false))
+
+
+## Boons that one army's reforms give to one arm.
+static func boons(done: Array, arm: int) -> Dictionary:
+	var out := {}
+	for id in done:
+		if arm in LIST[id].get("arms", []):
+			out = Leaders.join(out, LIST[id].boons)
+	return out
+
+
+static func power(done: Array, arm: int) -> float:
+	var p := 1.0
+	for id in done:
+		if arm in LIST[id].get("arms", []):
+			p *= LIST[id].power
+	return p
+
+
+## What decreed reforms do to the whole state: the sum of a key, or the product for "draft".
+static func state(decreed: Array, key: String) -> float:
+	var x := 1.0 if key == "draft" else 0.0
+	for id in decreed:
+		var s: Dictionary = LIST[id].get("state", {})
+		if s.has(key):
+			x = x * s[key] if key == "draft" else x + s[key]
+	return x
+
+
+static func needs_drill(id: String) -> bool:
+	return LIST[id].has("boons")

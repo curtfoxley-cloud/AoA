@@ -1,0 +1,35 @@
+config_version=5
+
+[application]
+
+config/name="The Age of Armies"
+config/version="0.1.0"
+run/main_scene="res://view/main.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+config/icon="res://assets/icon.svg"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="age_of_armies"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=800
+window/size/mode=0
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[gui]
+
+theme/custom_font="res://assets/fonts/AlegreyaSans-Bold.ttf"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+anti_aliasing/quality/msaa_3d=1
+textures/vram_compression/import_etc2_astc=false
+
+[input_devices]
+
+; Buttons in Godot 4.7 hear touches themselves. A copied mouse press would press them twice.
+pointing/emulate_mouse_from_touch=false

@@ -1,0 +1,1641 @@
+extends Node3D
+## Runs the battle clock, the camera, and the player's orders.
+
+const AUTOSAVE_EVERY := 20.0
+const HELP := [
+	["Do this", "Controller", "Keyboard and mouse"],
+	["Move the view", "Left stick", "W A S D"],
+	["Turn and zoom", "Right stick", "Q E, wheel"],
+	["Pick a regiment", "A, or LB / RB", "Left click, or Z / X"],
+	["Pick several", "Hold LT while picking", "Hold Shift"],
+	["Pick all of one kind", "Double-tap A on one", "Double-click"],
+	["Pick a group", "LT + D-pad", "Shift + 1 2 3 4"],
+	["Save a group", "LT + hold D-pad", "Shift + hold 1 2 3 4"],
+	["Pick all", "View button", "Tab"],
+	["Move", "A on the ground", "Right click"],
+	["Hurry", "Double-tap A", "Double right click"],
+	["Add a second march", "Hold LT, then A", "Shift + right click"],
+	["Draw the line", "Hold A. Left stick turns it,\nright stick widens it", "Hold right click and drag"],
+	["Attack", "A on an enemy", "Right click an enemy"],
+	["Charge", "X on an enemy", "C on an enemy"],
+	["Halt", "X on the ground", "C on the ground"],
+	["Hold fire, or fire at will", "Hold LT, then X", "H"],
+	["Formations", "D-pad", "1 2 3 4"],
+	[Playbook.MANY, "L3 (press left stick)", "B"],
+	["Pause", "Y", "Space"],
+	["Fast time", "Hold RT", "Hold G"],
+]
+
+var battle: Battle
+var field: FieldView
+var troops: TroopsView
+var marks: MarksView
+var hud: Hud
+var sound: Sound
+var camera: Camera3D
+var env: Environment
+var sun: DirectionalLight3D
+var finish: ShaderMaterial
+
+var paused := true
+var fast_lock := false
+var selected: Array = []
+var hovered: Regiment = null
+var input_kind := Controls.Kind.PAD
+var charge_armed := false
+
+var focus := Vector2(800, 850)
+var yaw := 0.0
+var zoom := 170.0
+var _debt := 0.0
+var _save_in := AUTOSAVE_EVERY
+var _placing := false
+var _place_at := Vector2.ZERO
+var _place_face := NAN
+var _place_wide := 0.0        # width of the line being drawn, in metres. 0 keeps the shape the group has now.
+var _line_from := Vector2.ZERO
+var _last_pick := [-1, 0]     # [id, milliseconds]
+var _last_march := [Vector2.INF, 0]
+var add_lock := false
+var double_time := 420        # milliseconds between two taps that count as a double tap
+var _group_key := -1
+var _group_time := 0.0
+var _group_old: Array = []    # what was picked before the group button went down
+var _press_time := 0.0        # how long one finger has rested on the ground
+var _settle := 0.0
+var _news_at := Vector2.INF
+var press_at := Vector2.INF    # where a finger rests now, or where the last press fell
+var press_time := -9999      # when it came down, in milliseconds
+var _finger_from := Vector2.ZERO
+var _acks: Array = []         # orders that just registered: {pos, face, size, col, at}
+var waiting := {}             # ids of regiments ordered while time stands still
+var _pad := 0                 # the controller used last
+var war: War               # the short war, or null
+var campaign: Campaign      # the campaign, or null
+var map: CampaignMap
+var _grade: CanvasLayer     # the finishing pass over the 3D picture
+var _offer := {}            # the invented general on offer
+var _pointer := Vector2.ZERO
+var _touches := {}
+var _drag := 0.0
+var _started := false
+var _spoken := {}
+
+
+func _ready() -> void:
+	Controls.install()
+	_scenery()
+	hud = Hud.new()
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	map = CampaignMap.new()
+	layer.add_child(map)
+	layer.add_child(hud)
+	hud.setup(self)
+	map.setup(self, hud)
+	map.wants.connect(_map_wants)
+	hud.command.connect(_command)
+	hud.card.connect(_card)
+	hud.menu_choice.connect(_menu_choice)
+	get_tree().auto_accept_quit = false
+	if DisplayServer.is_touchscreen_available() and Input.get_connected_joypads().is_empty():
+		input_kind = Controls.Kind.TOUCH
+		get_window().content_scale_factor = 1.3   # bigger buttons for fingers
+	_load_battle(Scenarios.start(Scenarios.DANUBE, int(Time.get_unix_time_from_system())))
+	_title()
+
+
+func _scenery() -> void:
+	env = Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_density = 0.9
+	env.ambient_light_color = Color.WHITE
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	sun = DirectionalLight3D.new()
+	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 520.0
+	add_child(sun)
+	# The finishing pass covers the 3D picture. The interface sits on a higher layer.
+	var layer := CanvasLayer.new()
+	_grade = layer
+	layer.layer = 0
+	add_child(layer)
+	var sheet := ColorRect.new()
+	sheet.set_anchors_preset(Control.PRESET_FULL_RECT)
+	sheet.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	finish = ShaderMaterial.new()
+	finish.shader = load("res://view/finish.gdshader")
+	sheet.material = finish
+	layer.add_child(sheet)
+	camera = Camera3D.new()
+	camera.fov = 45.0
+	camera.near = 1.0
+	camera.far = 3000.0
+	add_child(camera)
+	field = FieldView.new()
+	add_child(field)
+	troops = TroopsView.new()
+	add_child(troops)
+	marks = MarksView.new()
+	add_child(marks)
+	sound = Sound.new()
+	add_child(sound)
+
+
+## Sets the light of the region the battle is fought in.
+func _enter(region: String) -> void:
+	Region.enter(region)
+	var g := Region.now
+	env.background_color = Color(g.sky)
+	env.fog_light_color = Color(g.sky)
+	env.fog_depth_begin = g.fog.x
+	env.fog_depth_end = g.fog.y
+	env.ambient_light_energy = g.ambient
+	sun.light_color = Color(g.sun)
+	sun.light_energy = g.power
+	sun.rotation = Vector3(g.from.x, g.from.y, 0)
+	for k in ["tint", "color", "dark"]:
+		finish.set_shader_parameter(k, g[k])
+
+
+func _load_battle(b: Battle) -> void:
+	_enter(Scenarios.region(b.scenario))
+	battle = b
+	selected.clear()
+	waiting.clear()
+	_acks.clear()
+	hovered = null
+	_spoken.clear()
+	_debt = 0.0
+	Sprites.forget()
+	field.build(b.terrain)
+	troops.build(b, field)
+	marks.field = field
+	hud.new_battle()
+	focus = Vector2(800, 850)
+	yaw = 0.0
+	zoom = 170.0
+	paused = true
+	fast_lock = false
+
+
+# --- Menus ------------------------------------------------------------------
+
+func _title() -> void:
+	war = null
+	campaign = null
+	_show_map(false)
+	var c := [["campaign:new", "Campaign of 1809"], ["war:new", "Short war"], ["new", "Single battle"], ["help", "Controls"]]
+	if SaveGame.exists():
+		c.push_front(["continue", "Continue battle"])
+	if SaveGame.exists(SaveGame.WAR_PATH):
+		c.push_front(["war:continue", "Continue short war"])
+	if SaveGame.exists(SaveGame.CAMPAIGN_PATH):
+		c.push_front(["campaign:continue", "Continue campaign"])
+	if not OS.has_feature("web"):
+		c.append(["quit", "Quit"])
+	hud.open_menu("The Age of Armies", [
+		"In the campaign you lead two French armies across the map, week by week, and fight their battles. In the short war you lead one division through five battles.",
+		"An army breaks when only 35% of its men are left in the fight. It breaks sooner if the enemy holds more key ground. Hold all of it for five minutes and you win."], c)
+
+
+func _choose_field() -> void:
+	var lines := []
+	var c := []
+	for id in Scenarios.LIST:
+		var f: Dictionary = Scenarios.LIST[id]
+		lines.append("%s. %s. %s" % [f.name, f.when, f.text])
+		c.append(["history:" + id, f.name])
+	c.append(["title", "Back"])
+	hud.open_menu("Choose a battlefield", lines, c)
+
+
+func _pause_menu() -> void:
+	paused = true
+	_autosave()
+	hud.open_menu("Battle paused", ["Your battle is saved."] if _started else [],
+		[["resume", "Resume"], ["help", "Controls"], ["war:leave", "Leave the field"] if war or campaign else ["new", "New battle"]] + ([["title", "Title"]] if war or campaign else []) + ([] if OS.has_feature("web") else [["quit", "Save and quit"]]))
+
+
+func _menu_choice(what: String) -> void:
+	if what.begins_with("play:"):
+		_call_play(what.trim_prefix("play:"))
+		return
+	if what.begins_with("campaign:"):
+		_campaign_choice(what.split(":"))
+		return
+	if what.begins_with("war:") or what.begins_with("general:") or what.begins_with("regiment:") or what.begins_with("colonel:"):
+		_war_choice(what)
+		return
+	if what.begins_with("history:"):
+		var id := what.trim_prefix("history:")
+		hud.open_history(History.FIELDS[id].title, History.field(id), ["field:" + id, "To the battle"])
+		return
+	if what.begins_with("field:"):
+		war = null
+		SaveGame.clear()
+		_load_battle(Scenarios.start(what.trim_prefix("field:"), int(Time.get_unix_time_from_system())))
+		_begin()
+		return
+	match what:
+		"new":
+			_choose_field()
+		"continue":
+			war = null
+			var b := SaveGame.read()
+			_load_battle(b if b else Scenarios.start(Scenarios.DANUBE))
+			_begin()
+		"resume":
+			_begin()
+		"help":
+			hud.open_menu("Controls", ["On a touch screen: tap a regiment, then tap the ground or an enemy. Drag to move the view. Pinch to zoom.", "Your men fire by themselves at enemies in range. Hold fire makes them wait. A volley saved for close range hits harder. An order to attack ends the wait.", "To draw a line, hold a finger on the ground, then drag. Tap twice to hurry. Tap a regiment twice to pick every one of its kind.", "Group turns on a mode. In it, taps add regiments, the ground takes a second march, and the top buttons pick foot, guns, horse or light foot."] if input_kind == Controls.Kind.TOUCH else [],
+				[["resume" if _started else "title", "Back"]], [] if input_kind == Controls.Kind.TOUCH else HELP)
+		"title":
+			_autosave()
+			_started = false
+			_title()
+		"quit":
+			_autosave()
+			get_tree().quit()
+
+
+## Opens the playbook. With two or more regiments picked, a play uses only those.
+func _open_plays() -> void:
+	if battle.winner >= 0:
+		return
+	paused = true
+	_started = true
+	charge_armed = false
+	var c := battle.current_play(0)
+	var who := "The whole army takes part. An order of yours takes a regiment out of the %s." % Playbook.ONE
+	if selection().size() >= 2:
+		who = "The %d regiments you picked take part. An order of yours takes one out of the %s." % [selection().size(), Playbook.ONE]
+	hud.open_plays(Playbook.of(0), battle.suggest_play(0), c.play if c else "", who)
+
+
+func _call_play(id: String) -> void:
+	if id == "":
+		battle.end_play(0)
+		hud.say("The %s is over. Your regiments wait for orders." % Playbook.ONE, Palette.FRANCE)
+	else:
+		var sel := selection()
+		battle.call_play(0, id, sel.map(func(r): return r.id) if sel.size() >= 2 else [])
+		hud.say("Orders sent: %s." % Playbook.read(id).name, Palette.FRANCE)
+		selected.clear()
+	sound.play("order")
+	hud.close_menu()
+
+
+func _begin() -> void:
+	_started = true
+	hud.close_menu()
+	if battle.time == 0.0:
+		hud.say("Time is stopped. Give your orders, then resume.", Palette.FRANCE)
+
+
+# --- The war ----------------------------------------------------------------
+
+func _war_choice(what: String) -> void:
+	var part := what.split(":")
+	match part[0]:
+		"general":
+			if _offer.get("campaign", false):
+				_new_campaign(part[1])
+				return
+			war = War.begin(part[1], int(Time.get_unix_time_from_system()))
+			if part[1] == "new_man":
+				war.general = _offer
+			_camp()
+			return
+		"regiment":
+			var i := int(part[1])
+			var r: Dictionary = _division().regiments[i]
+			if not r.choices.is_empty():
+				var lines := []
+				var c := []
+				for k in r.choices.size():
+					var t: Dictionary = Leaders.TRAITS[r.choices[k].trait]
+					lines.append("%s. %s. %s" % [r.choices[k].name, t.name, t.text])
+					c.append(["colonel:%d:%d" % [i, k], r.choices[k].name])
+				hud.open_menu("A new colonel for the %s" % r.name, lines, c + [["war:camp:%d" % i, "Later"]])
+				return
+			# A fills the regiment up, or takes its recruits back.
+			if _division().give(i, r.full) == 0:
+				_division().give(i, -r.draft)
+			_camp(i)
+			return
+		"colonel":
+			_division().appoint(int(part[1]), int(part[2]))
+			_camp(int(part[1]))
+			return
+	match part[1]:
+		"new":
+			if SaveGame.exists(SaveGame.WAR_PATH) and part.size() < 3:
+				hud.open_menu("Start a new war?", ["Your old war will be lost."], [["title", "Keep it"], ["war:new:yes", "Start anew"]])
+				return
+			_choose_general(false)
+		"continue":
+			war = SaveGame.read_war()
+			var b := SaveGame.read(SaveGame.WAR_PATH)
+			if war == null:
+				_title()
+			elif b:
+				_load_battle(b)
+				_begin()
+			else:
+				_camp()
+		"camp":
+			_camp(int(part[2]) if part.size() > 2 else 0)
+		"share":
+			_division().share_out()
+			_save_camp()
+		"rest":
+			war.rest()
+			_camp(-1)
+		"march":
+			_load_battle(war.march())
+			_begin()
+			_autosave()
+		"leave":
+			hud.open_menu("Leave the field?", ["You lose this battle. The men you still have march away with you."], [["resume", "Fight on"], ["war:yield", "Leave the field"]])
+		"yield":
+			_started = true
+			battle.concede(0)
+			hud.close_menu()
+		"menu":
+			_save_camp()
+			hud.open_menu("The war is saved", [], [["war:camp", "Back to camp"], ["title", "Title"]] + ([] if OS.has_feature("web") else [["quit", "Quit"]]))
+		"story":
+			hud.open_menu("The war of 1809", war.story, [["title", "Title"]])
+
+
+func _choose_general(for_campaign: bool) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	_offer = Leaders.general("new_man", rng)
+	_offer.campaign = for_campaign
+	var lines := []
+	var c := []
+	for id in Leaders.GENERALS:
+		var g: Dictionary = Leaders.GENERALS[id] if id != "new_man" else _offer
+		lines.append("%s. %s %s." % [g.name, g.text, ". ".join(g.traits.map(func(t): return t[0]))])
+		c.append(["general:" + id, g.name])
+	if for_campaign:
+		lines.push_front("He leads one of your two armies. Broussier takes the Army of Italy, unless you choose him. Then he serves beside Saint-Hilaire.")
+	hud.open_menu("Choose your general", lines, c + [["title", "Back"]])
+
+
+## Whose camp is open: the division of the short war, or an army of the campaign.
+func _division() -> Division:
+	return map.army() if campaign else war
+
+
+func _camp(focus_on := 0) -> void:
+	if campaign:
+		_save_campaign()
+		hud.open_camp(map.army(), focus_on)
+		return
+	_started = false
+	paused = true
+	# The next battlefield lies behind the camp.
+	if battle.scenario != war.field() or battle.time > 0.0:
+		_load_battle(war.muster())
+	_save_camp()
+	hud.open_camp(war, focus_on)
+
+
+func _save_camp() -> void:
+	if campaign:
+		_save_campaign()
+		return
+	if not SaveGame.write(null, SaveGame.WAR_PATH, war):
+		hud.say("The war could not be saved.", Palette.BAD)
+
+
+func _finish_war_battle() -> void:
+	var table := [["Regiment", "Men", "Lost", "Came back", "Casualties caused", "News"]]
+	for r in war.finish(battle):
+		table.append([r.name, r.men, r.lost, r.back, r.kills, r.news])
+	var over := war.result()
+	if over >= 0:
+		SaveGame.clear(SaveGame.WAR_PATH)
+	else:
+		_save_camp()
+	var title := "Victory" if battle.winner == 0 else "Defeat"
+	var lines := [_why(), "French losses: %d. Austrian losses: %d. The war stands at %d to %d." % [battle.losses(0), battle.losses(1), war.wins, war.defeats]]
+	if over >= 0:
+		title = "The war is won" if over == 0 else "The war is lost"
+	hud.open_menu(title, lines, [["war:story", "The story of the war"]] if over >= 0 else [["war:camp", "To camp"]], table, 1.2)
+
+
+# --- The campaign -----------------------------------------------------------
+
+## The map hides the field, and the 3D picture rests meanwhile.
+func _show_map(on: bool) -> void:
+	hud.on_map = on
+	map.visible = on
+	_grade.visible = not on
+	get_viewport().disable_3d = on
+	if on:
+		_started = false
+		paused = true
+
+
+func _save_campaign(with: Battle = null) -> void:
+	if not SaveGame.write(with, SaveGame.CAMPAIGN_PATH, null, campaign):
+		hud.say("The campaign could not be saved.", Palette.BAD)
+
+
+func _new_campaign(general_id: String) -> void:
+	campaign = Campaign.begin(general_id, int(Time.get_unix_time_from_system()))
+	if general_id == "new_man":
+		_offer.erase("campaign")
+		campaign.armies[0].general = _offer
+	_save_campaign()
+	map.chosen = 0
+	_to_map()
+	var lines := ["It is 10 April 1809. Austria has gone to war while the Emperor's best troops are in Spain. You lead two French armies. Bavaria, Württemberg and Saxony each lend you a division. Five Austrian corps stand against you.",
+		"Break Austria's will to fight before the truce at the end of July. Battles won and towns taken wear it down. Vienna counts most.",
+		"If the truce comes first, you win only if you hold Vienna, or if Austria's will is below %d." % Campaign.TRUCE,
+		"Wagons bring food and recruits along the blue roads. They reach four roads from a depot. Build new depots as you advance."]
+	if input_kind == Controls.Kind.TOUCH:
+		lines.append("Tap a town to see what a march there would mean. Tap it again to march.")
+	hud.open_menu("The campaign of 1809", lines, [["campaign:map", "To the map"], ["campaign:history", "What led to this war"]])
+
+
+func _to_map() -> void:
+	hud.close_menu()
+	_show_map(true)
+	map.open(campaign)
+	if campaign.result() >= 0:
+		_map_wants("over")
+	elif not campaign.pending.is_empty():
+		_map_wants("fight")
+	elif not campaign.event.is_empty():
+		_map_wants("event")
+
+
+func _map_wants(what: String) -> void:
+	match what:
+		"save":
+			_save_campaign()
+		"camp":
+			_camp()
+		"reforms":
+			hud.open_reforms(campaign)
+		"orders":
+			hud.open_orders(campaign)
+		"courts":
+			hud.open_courts(campaign)
+		"history":
+			_campaign_choice(["campaign", "history", map.spot] as PackedStringArray)
+		"laurels":
+			_laurels()
+		"menu":
+			_save_campaign()
+			hud.open_menu("The campaign is saved", [], [["campaign:map", "Back to the map"], ["campaign:rules", "How the map works"], ["campaign:story", "Battles so far"], ["title", "Title"]] + ([] if OS.has_feature("web") else [["quit", "Quit"]]))
+			hud.back_choice = "campaign:map"
+		"fight":
+			_battle_menu()
+		"event":
+			var e: Dictionary = CampaignEvents.LIST[campaign.event.id]
+			var c := []
+			for i in e.choices.size():
+				c.append(["campaign:answer:%d" % i, e.choices[i][0], e.choices[i][1]])
+			hud.open_menu(e.title, [CampaignEvents.text(campaign)], c, [], 0.4, true)
+		"over":
+			SaveGame.clear(SaveGame.CAMPAIGN_PATH)
+			hud.open_menu("The war is won" if campaign.result() == 0 else "The war is lost", [campaign.ending(), campaign.date() + ". France's will to fight stands at %d, Austria's at %d." % [ceili(campaign.will[0]), ceili(campaign.will[1])]],
+				[["campaign:end", "The story of the war"], ["title", "Title"]], [], 1.0)
+
+
+## One order in full, with the three answers.
+func _order_sheet(id: String) -> void:
+	var o: Dictionary = Orders.LIST[id]
+	var s := OrderCard.state(campaign, id)
+	var p := Orders.progress(campaign, id)
+	var lines := ["\"%s\"" % o.text, "The order: %s%s" % [o.ask, " You have %d of %d." % p if p[1] > 1 and s != "done" else ""], "%s: %s" % [o.reward.name, o.reward.text]]
+	var c := []
+	if campaign.can_answer(id):
+		var late := id in campaign.broken
+		if late:
+			lines.append("You broke your word once. The reward still waits.")
+		for how in 2:
+			var due := campaign.week + Orders.weeks(id, how)
+			c.append(["campaign:answer_order:%s:%d" % [id, how], ["Obey", "Promise it sooner"][how],
+				"By %s. Kept, France gains %d will. Broken, it loses %d." % [campaign.date(due).trim_suffix(" 1809"), Orders.KEPT[how], Orders.BROKEN[how]]])
+		c.append(["campaign:answer_order:%s:2" % id, "Refuse", "France loses %d will. No reward, but the next order opens." % Orders.REFUSE])
+	elif s == "promised":
+		lines.append("You promised it by %s." % campaign.date(campaign.promises[id].due))
+	elif s == "sealed":
+		lines.append("Sealed. Answer the order above it first.")
+	else:
+		lines.append("Carried out." if s == "done" else "You refused this order.")
+	c.append(["campaign:orders:" + id, "Back", "Promise nothing. The deed still earns the reward." if campaign.can_answer(id) else ""])
+	hud.open_menu(o.name, lines, c, [], 0.0, true)
+	hud.back_choice = "campaign:orders:" + id
+
+
+## The title of an enemy division that once fought for France, or "".
+static func foe_court(c: Campaign) -> String:
+	var foe: CampaignArmy = c.defender() if c.defender().side == 1 else c.attacker()
+	return "" if foe.court == "" else foe.title
+
+
+## What the player can say to one court.
+func _court_sheet(id: String) -> void:
+	var l: Dictionary = Courts.LIST[id]
+	var s: Dictionary = campaign.courts[id]
+	var lines := ["%s By treaty it owes the Emperor %s men." % [l.text, Courts.thousands(l.owed)], l.wants]
+	var c := []
+	var no := []
+	for what in ["back"] if s.left else ["promise", "letter", "threat"]:
+		var words: Array = {
+			"promise": ["Give it Ulm" if id == "wurttemberg" else "Promise it %s" % l.ask,
+				"Trust rises. Bavaria loses its own town and will not forget." if id == "wurttemberg" else "Trust rises now, and more when %s falls. If it has not fallen by %s, trust collapses." % [l.ask, campaign.date(campaign.week + l.weeks).trim_suffix(" 1809")]],
+			"letter": ["Ask the Emperor to write", "France loses %d will. Trust rises for some weeks." % Courts.LETTER_WILL],
+			"threat": ["Threaten it", "Trust rises for %d weeks, out of fear. After that it stays lower for good." % Courts.THREAT_WEEKS],
+			"back": ["Offer peace", "France loses %d will. The division comes back to you." % Courts.RETURN_WILL]}[what]
+		var block := Courts.block(campaign, id, what)
+		if block == "":
+			c.append(["campaign:tell:%s:%s" % [id, what], words[0], words[1]])
+		else:
+			no.append("%s: %s." % [words[0], block.left(1).to_lower() + block.substr(1)])
+	if not s.left:
+		for i in 3:
+			if i != s.levy:
+				c.append(["campaign:levy:%s:%d" % [id, i], "%s levy" % Courts.LEVY[i][0], Courts.LEVY[i][3]])
+		lines.append("Levy now: %s. It brings %d recruits a week." % [Courts.LEVY[s.levy][0].to_lower(), Courts.recruits(campaign, id)])
+	if not no.is_empty():
+		lines.append(" ".join(no))
+	c.append(["campaign:courts:" + id, "Back", ""])
+	hud.open_menu(l.name, lines, c, [], 0.0, true)
+	hud.back_choice = "campaign:courts:" + id
+
+
+## News that waits for the player: a reward, a broken promise, or a letter from the camp.
+func _laurels() -> void:
+	var l: Array = campaign.laurels.pop_front()
+	_save_campaign()
+	if l[1] == "letter":
+		var r: Dictionary = Reforms.LIST[l[0]]
+		hud.open_menu("A letter from the camp", [r.letter, "%s: drilled. %s" % [r.name, r.gain]], [["campaign:map", "To the map"]], [], 0.4)
+		sound.play("tap")
+	else:
+		var o: Dictionary = Orders.LIST[l[0]]
+		var next := Orders.open_on(campaign, o.road)
+		if l[1] == "broken":
+			hud.open_menu("A promise broken", ["You promised the Emperor: %s The day has passed. He has not written back." % o.ask, "The order still stands, and so does the reward."], [["campaign:map", "To the map"]], [], 0.4)
+			sound.play("alarm")
+		else:
+			var word: String = {"kept": "You kept your word. France gains %d will." % Orders.KEPT[0], "early": "You kept a bold promise. France gains %d will." % Orders.KEPT[1], "done": "You did it without a promise."}[l[1]]
+			hud.open_menu(o.reward.name, ["%s: carried out. %s" % [o.name, word], o.reward.text],
+				([["campaign:order:" + next, "Open the next order"]] if next != "" and campaign.laurels.is_empty() else []) + [["campaign:map", "To the map"]], [], 0.4)
+			sound.play("order")
+	hud.back_choice = "campaign:map"
+
+
+## One reform in full, before the decree.
+func _reform_sheet(id: String) -> void:
+	var r: Dictionary = Reforms.LIST[id]
+	var block := campaign.reform_block(id)
+	var lines := [r.text, "Gain: " + r.gain, "Price: " + r.cost]
+	if id in campaign.decreed[0]:
+		lines.append(ReformCard.drilled(campaign, id) + ".")
+	elif block == "":
+		lines.append("The decree costs %s." % ReformCard.price(campaign, id).replace(",", " and takes") + (" After that, each army must drill it." if Reforms.needs_drill(id) else " After that it works at once."))
+	else:
+		lines.append(block + ".")
+	if id in campaign.letters:
+		lines.append(r.letter)
+	if r.has("not"):
+		lines.append("You can have this or %s, not both." % Reforms.LIST[r.not].name)
+	hud.open_menu(r.name, lines, ([["campaign:decree:" + id, "Sign the decree"]] if block == "" else []) + [["campaign:reforms:" + id, "Back"]])
+	hud.back_choice = "campaign:reforms:" + id
+
+
+func _battle_menu() -> void:
+	var att := campaign.attacker()
+	var def := campaign.defender()
+	var ours := att if att.side == 0 else def
+	var table := [["", "Men", "Experience", "Condition"]]
+	for a: CampaignArmy in [att, def]:
+		var state := "Hungry" if a.hungry > 0 else ("Tired" if a.tired > 0 else "Fresh")
+		table.append([a.title, a.men(), CampRow.grade(CampaignMap._grade(a)), state])
+	var chance := campaign.pending_odds()
+	var c := [["campaign:fight", "Lead the battle"], ["campaign:leave_it", "Leave it to %s" % ours.general.name]]
+	if ours == att:
+		c.append(["campaign:call_off", "Call it off"])
+	elif campaign.can_fall_back():
+		var to: String = Campaign.TOWNS[campaign.ways_out(def, campaign.pending.from)[0]].name
+		c.append(["campaign:fall_back", "Fall back to %s" % to])
+	var lines := ["%s %s at %s." % [att.title, ("attacks the Austrians" if foe_court(campaign) == "" else "attacks the %s" % foe_court(campaign)) if ours == att else "attacks you", campaign.battle_place()],
+		"Your general expects %s." % CampaignMap.chance(chance if ours == att else 1.0 - chance)]
+	var g := campaign.ground()
+	lines.append("The ground: %s. %s" % [CampaignMap.capital(g.place), Ground.meaning(g.kind, ours == def)])
+	lines.append("History: " + History.PLACES[campaign.pending.at].short)
+	c.append(["campaign:history:" + campaign.pending.at, "What happened here"])
+	if ours == def and not campaign.can_fall_back():
+		lines.append("There is no road to fall back on. If you lose, half your men will be taken.")
+	hud.open_menu("Battle at %s" % campaign.battle_place(), lines, c, table, 0.5)
+
+
+func _campaign_choice(part: PackedStringArray) -> void:
+	match part[1]:
+		"new":
+			if SaveGame.exists(SaveGame.CAMPAIGN_PATH) and part.size() < 3:
+				hud.open_menu("Start a new campaign?", ["Your old campaign will be lost."], [["title", "Keep it"], ["campaign:new:yes", "Start anew"]])
+				return
+			_choose_general(true)
+		"continue":
+			campaign = SaveGame.read_campaign()
+			var b := SaveGame.read(SaveGame.CAMPAIGN_PATH)
+			if campaign == null:
+				_title()
+			elif b:
+				_load_battle(b)
+				_begin()
+			else:
+				_to_map()
+		"over":
+			_map_wants("over")
+		"map":
+			hud.close_menu()
+			_save_campaign()
+		"reforms":
+			hud.open_reforms(campaign, part[2] if part.size() > 2 else "")
+		"reform":
+			_reform_sheet(part[2])
+		"decree":
+			var id := part[2]
+			if campaign.start_reform(id):
+				sound.play("order")
+				_save_campaign()
+				hud.close_menu()
+				map.answer_paper("Decree signed: %s" % Reforms.LIST[id].name)
+			else:
+				hud.open_reforms(campaign, id)
+		"courts":
+			hud.open_courts(campaign, part[2] if part.size() > 2 else "")
+		"court":
+			_court_sheet(part[2])
+		"tell", "levy":
+			var done: bool = Courts.act(campaign, part[2], part[3]) if part[1] == "tell" else Courts.set_levy(campaign, part[2], int(part[3]))
+			sound.play("order" if done else "drop")
+			_save_campaign()
+			hud.open_courts(campaign, part[2])
+		"orders":
+			hud.open_orders(campaign, part[2] if part.size() > 2 else "")
+		"order":
+			_order_sheet(part[2])
+		"answer_order":
+			var id := part[2]
+			var how := int(part[3])
+			if campaign.answer_order(id, how):
+				sound.play("order")
+				_save_campaign()
+				hud.close_menu()
+				map.answer_paper("Refused: %s" % Orders.LIST[id].name if how == 2 else "Promised by %s: %s" % [campaign.date(campaign.promises[id].due).trim_suffix(" 1809"), Orders.LIST[id].name])
+		"nations":
+			hud.open_menu("How each nation fights", Nations.CHARACTER.map(func(n): return "%s. %s" % [n.name, n.text]) + Campaign.NATIONS.map(func(n): return "%s. %s" % [n.name, n.text]),
+				[["campaign:reforms", "Back"]])
+			hud.back_choice = "campaign:reforms"
+		"history":
+			# The campaign itself, a town, or the place of the battle that waits.
+			var t := part[2] if part.size() > 2 else ""
+			var back := ["campaign:fight_menu", "Back"] if not campaign.pending.is_empty() else ["campaign:map", "To the map" if t == "" else "Back to the map"]
+			hud.open_history(History.CAMPAIGN.title if t == "" else Campaign.TOWNS[t].name, History.CAMPAIGN if t == "" else History.PLACES[t], back)
+		"fight_menu":
+			_battle_menu()
+		"rules":
+			hud.open_menu("How the map works", [
+				"Each week an army can march one road. It can force a second march, but 4 men in 100 fall out and the rest are tired.",
+				"There is no attack button. To attack, march into an enemy army. To hold a town, leave an army there. Taking a hostile town uses up the week.",
+				"Ground matters. Signs on the map show heights, mountain valleys and river crossings. The army that holds the town gets that ground in the battle. Before you march, compare: is it better to attack, or to stay and let them come?",
+				"Wagons use only your own towns, up to four roads from a depot. Without wagons an army gets no recruits, loses men each week and fights with low morale.",
+				"An army that stays put can build a depot, if wagons already reach the town. This takes the week.",
+				"A beaten army falls back along an open road. If every road is closed, it loses half its men.",
+				"Reforms change how your regiments fight. A decree costs will and takes weeks. Then each army must stay a week in a town with supplies to drill it.",
+				"The Emperor sends orders. Each one earns a lasting reward and opens the next. Promise a date if you dare, or refuse and pay.",
+				"Bavaria, Württemberg and Saxony lend you a division each. Open Courts to see what each king thinks and wants. A king who loses trust holds his men back, and may sign with Austria.",
+				"Win by breaking Austria's will to fight. Hold Vienna, and it falls every week."],
+				[["campaign:map", "Back to the map"]])
+			hud.back_choice = "campaign:map"
+		"story":
+			hud.open_menu("Battles so far", campaign.story.slice(-10) if not campaign.story.is_empty() else ["No battle has been fought yet."], [["campaign:map", "Back to the map"]])
+			hud.back_choice = "campaign:map"
+		"end":
+			hud.open_menu("The campaign of 1809", campaign.story.slice(-12), [["title", "Title"]])
+		"fight":
+			var b := campaign.open_battle()
+			_show_map(false)
+			_load_battle(b)
+			_begin()
+			_autosave()
+		"leave_it":
+			_report(campaign.leave_it())
+		"call_off":
+			campaign.call_off()
+			hud.close_menu()
+			map._walk.clear()
+			_save_campaign()
+		"fall_back":
+			var a := campaign.defender()
+			var to := campaign.fall_back()
+			hud.close_menu()
+			map.tell("%s fell back to %s without a battle." % [a.title, Campaign.TOWNS[to].name], to)
+			_save_campaign()
+			if campaign.result() >= 0:
+				_map_wants("over")
+		"answer":
+			var a: CampaignArmy = campaign.armies[campaign.event.army]
+			var title: String = CampaignEvents.LIST[campaign.event.id].title
+			var said := CampaignEvents.answer(campaign, int(part[2]))
+			hud.close_menu()
+			map.tell(said, a.at)
+			_save_campaign()
+			if campaign.result() >= 0:
+				_map_wants("over")
+			elif said != "":
+				hud.open_menu(title, [said], [["campaign:map", "To the map"]])
+				hud.back_choice = "campaign:map"
+
+
+## The report of a battle on the map, fought or left to a general.
+func _report(r: Dictionary) -> void:
+	_show_map(true)
+	map.open(campaign)
+	_save_campaign()
+	var table := [["Regiment", "Men", "Lost", "Came back", "Casualties caused", "News"]]
+	for x in r.rows:
+		if not x.is_empty():
+			table.append([x.name, x.men, x.lost, x.back, x.kills, x.news])
+	var after: String = "%s fell back to %s." % [r.loser, Campaign.TOWNS[r.retreat].name] if r.retreat != "" else "%s has broken up." % r.loser
+	hud.open_menu("Victory" if r.winner == 0 else "Defeat", ["%s. French losses: %d. Austrian losses: %d. %s" % [Campaign.TOWNS[r.at].name, r.lost[0], r.lost[1], after]],
+		[["campaign:over" if campaign.result() >= 0 else "campaign:map", "To the map"]], table, 1.2)
+
+
+func _why() -> String:
+	if battle.hold_left() == 0.0:
+		return ("The French" if battle.winner == 0 else "The Austrians") + " held all the key ground for five minutes."
+	if battle.winner == 1 and battle.strength(0) >= battle.break_point(0):
+		return "You left the field in good order."
+	return "The Austrian army has broken." if battle.winner == 0 else "The French army has broken."
+
+
+func _finish() -> void:
+	if campaign:
+		_report(campaign.resolve(battle))
+		return
+	if war:
+		_started = false
+		paused = true
+		_finish_war_battle()
+		return
+	SaveGame.clear()
+	_started = false
+	paused = true
+	var table := [["Regiment", "Men left", "Lost", "Casualties caused", "Condition"]]
+	for r in battle.units:
+		if r.side == 0:
+			table.append([r.name, r.men, r.max_men - r.men, r.kills, Palette.morale_word(r)])
+	hud.open_menu("Victory" if battle.winner == 0 else "Defeat", [
+		_why(),
+		"French losses: %d. Austrian losses: %d. Time: %d minutes." % [battle.losses(0), battle.losses(1), ceili(battle.time / 60.0)]],
+		[["field:" + battle.scenario, "Fight again"], ["new", "Other battlefields"]] + ([] if OS.has_feature("web") else [["quit", "Quit"]]), table, 1.2)
+
+
+func _autosave() -> void:
+	_save_in = AUTOSAVE_EVERY
+	if campaign:
+		if _started and battle.winner < 0:
+			_save_campaign(battle)
+		return
+	if _started and battle.winner < 0 and not SaveGame.write(battle, SaveGame.WAR_PATH if war else SaveGame.PATH, war):
+		hud.say("The battle could not be saved.", Palette.BAD)
+
+
+func _notification(what: int) -> void:
+	if battle == null:
+		return
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_autosave()
+		get_tree().quit()
+	elif what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]:
+		_autosave()
+		if _started:
+			paused = true
+
+
+# --- Frame ------------------------------------------------------------------
+
+func speed_now() -> int:
+	return 4 if fast_lock or Input.is_action_pressed("fast") else 1
+
+
+func _process(dt: float) -> void:
+	dt = minf(dt, 0.1)
+	if map.visible:
+		map.update(dt)
+		hud.refresh()
+		return
+	if not hud.menu_open():
+		_steer(dt)
+		_hold_keys(dt)
+	var ran := 0.0
+	if not paused and battle.winner < 0:
+		ran = dt * speed_now()
+		_debt += ran
+		while _debt >= Battle.TICK:
+			_debt -= Battle.TICK
+			troops.remember()
+			battle.step()
+			_hear()
+			if battle.winner >= 0:
+				break
+		_save_in -= dt
+		if _save_in <= 0.0:
+			_autosave()
+	_place_camera()
+	troops.update(ran, clampf(_debt / Battle.TICK, 0.0, 1.0))
+	_look()
+	_draw_marks()
+	hud.refresh()
+	if battle.winner >= 0 and _started:
+		_finish()
+
+
+func _steer(dt: float) -> void:
+	var stick := Input.get_vector("left", "right", "up", "down")
+	if _placing and input_kind == Controls.Kind.PAD:
+		# The left stick turns the line. The right stick makes it wider or narrower.
+		if stick.length() > 0.4:
+			_place_face = stick.angle() + yaw
+		var wider := Input.get_axis("turn_left", "turn_right")
+		if absf(wider) > 0.2 and selection().size() > 1:
+			if is_nan(_place_face):
+				_place_face = _way_to(_place_at)
+			if _place_wide <= 0.0:
+				_place_wide = _natural_width()
+			_place_wide = clampf(_place_wide * exp(wider * 1.3 * dt), 60.0, 900.0)
+		return
+	_settle = 0.35 if stick.length() > 0.05 else _settle - dt
+	if input_kind == Controls.Kind.PAD and hovered and hovered.fighting():
+		# The aim slows over a regiment, and settles on it when the stick is let go.
+		stick *= 0.55
+		if stick == Vector2.ZERO and _settle > 0.0:
+			focus = focus.lerp(hovered.nearest_point(focus), minf(1.0, 7.0 * dt))
+	focus = battle.terrain.clamp_inside(focus + stick.rotated(yaw) * zoom * 1.15 * dt, 0.0)
+	yaw = wrapf(yaw + Input.get_axis("turn_left", "turn_right") * 1.7 * dt, -PI, PI)
+	zoom = clampf(zoom * exp(Input.get_axis("zoom_in", "zoom_out") * 1.6 * dt), 45.0, 700.0)
+
+
+func _place_camera() -> void:
+	var pitch := lerpf(0.52, 0.82, clampf((zoom - 45.0) / 560.0, 0.0, 1.0))
+	var at := field.at(focus)
+	var back := Vector3(sin(-yaw), 0, cos(-yaw)) * cos(pitch) + Vector3.UP * sin(pitch)
+	camera.position = at + back * zoom
+	camera.look_at(at)
+	Sprites.face_camera(yaw)
+
+
+func reticle_point() -> Vector2:
+	return camera.unproject_position(field.at(focus))
+
+
+func aim_point() -> Vector2:
+	return focus if input_kind == Controls.Kind.PAD else ground_at(_pointer)
+
+
+## Where a screen point meets the ground.
+func ground_at(screen: Vector2) -> Vector2:
+	var o := camera.project_ray_origin(screen)
+	var d := camera.project_ray_normal(screen)
+	if d.y > -0.01:
+		return focus
+	var t := (o.y - 30.0) / -d.y
+	for i in 80:
+		var p := o + d * t
+		var h := p.y - battle.terrain.height(Vector2(p.x, p.z))
+		if h < 0.4:
+			break
+		t += maxf(0.4, h * 0.7)
+	var hit := o + d * t
+	return battle.terrain.clamp_inside(Vector2(hit.x, hit.z), 0.0)
+
+
+func _look() -> void:
+	hovered = null
+	if hud.menu_open():
+		return
+	if input_kind == Controls.Kind.TOUCH:
+		# The regiment under a finger lights up before the finger lifts.
+		if _touches.size() == 1 and _drag < SLOP and not _placing:
+			var p: Vector2 = _touches.values()[0]
+			hovered = _unit_near(ground_at(p), p)
+		return
+	hovered = _unit_near(aim_point(), reticle_point() if input_kind == Controls.Kind.PAD else _pointer)
+
+
+func _unit_near(p: Vector2, screen: Vector2) -> Regiment:
+	var best: Regiment = null
+	var d := 14.0 + zoom * 0.05
+	# A finger is wider than a pointer, so the plates above the regiments reach farther for it.
+	var reach := 24.0 if input_kind == Controls.Kind.TOUCH else 4.0
+	for r in battle.units:
+		if not troops.seen(r):
+			continue
+		var gap := r.nearest_point(p).distance_to(p) - minf(r.footprint().x, r.footprint().y) * 0.5
+		var w := field.at(r.pos, 15.0)
+		if not camera.is_position_behind(w):
+			var plate := Rect2(camera.unproject_position(w) - Vector2(26, 40), Vector2(52, 34))
+			if plate.grow(reach).has_point(screen):
+				# Among plates that overlap, the closest one wins.
+				gap = -1000.0 + plate.get_center().distance_to(screen)
+		if gap < d:
+			d = gap
+			best = r
+	return best
+
+
+func hovered_enemy() -> Regiment:
+	return hovered if hovered and hovered.side == 1 else null
+
+
+func selection() -> Array:
+	return selected.map(func(id): return battle.unit(id)).filter(func(r): return r.fighting())
+
+
+func form_choices() -> Array:
+	var sel := selection()
+	if sel.is_empty():
+		return []
+	var out: Array = sel[0].forms().duplicate()
+	for r in sel:
+		out = out.filter(func(f): return f in r.forms())
+	return out
+
+
+func act_hint() -> String:
+	if _placing:
+		return "Release to march.  L stick turns" + (",  R stick widens" if selection().size() > 1 else "")
+	if hovered and hovered.side == 0:
+		return "Add " + hovered.name if adding() else "Pick " + hovered.name
+	if selection().is_empty():
+		return ""
+	if hovered:
+		return "Attack " + hovered.name
+	return "Then march here" if adding() else "Move here.  Hold to draw the line"
+
+
+# --- Orders -----------------------------------------------------------------
+
+## True while LT or Shift is held. On a touch screen, the Group button turns it on and off.
+func adding() -> bool:
+	return Input.is_action_pressed("add") or (add_lock and input_kind == Controls.Kind.TOUCH)
+
+
+func _pick(id: int, add: bool) -> void:
+	var now := Time.get_ticks_msec()
+	if _last_pick[0] == id and now - _last_pick[1] < double_time:
+		# Twice in a row picks every regiment of that kind.
+		_last_pick = [-1, 0]
+		var kind := battle.unit(id)
+		for r in battle.units:
+			if r.side == 0 and r.fighting() and r.arm == kind.arm and not r.id in selected:
+				selected.append(r.id)
+		if not id in selected:
+			selected.append(id)
+		_picked()
+		return
+	_last_pick = [id, now]
+	if not add and selected == [id] and input_kind == Controls.Kind.TOUCH:
+		_drop()           # a later tap on the same regiment lets it go
+		return
+	if add:
+		if id in selected:
+			selected.erase(id)
+		else:
+			selected.append(id)
+	else:
+		selected = [id]
+	charge_armed = false
+	_picked()
+
+
+## Shows that a pick registered: the regiments flash, their cards jump, and it clicks.
+func _picked() -> void:
+	for r in selection():
+		_flash(r.pos, r.facing, r.footprint(), Color.WHITE)
+	hud.jump(selected)
+	sound.play("pick")
+	if input_kind == Controls.Kind.PAD:
+		Input.start_joy_vibration(_pad, 0.25, 0.0, 0.05)
+	elif input_kind == Controls.Kind.TOUCH:
+		Input.vibrate_handheld(12)
+
+
+func _drop() -> void:
+	if not selected.is_empty():
+		sound.play("drop")
+	selected.clear()
+	charge_armed = false
+
+
+## A press that needs a picked regiment, when none is picked.
+func _need_pick(at: Vector2) -> void:
+	hud.stamp("Pick a regiment first", at, Palette.INK_SOFT, false)
+	sound.play("drop")
+
+
+func _attack(t: Regiment, charge: bool) -> void:
+	var refused := ""
+	var who := []
+	for r: Regiment in selection():
+		battle.release(r)
+		var ok := battle.order_charge(r, t) if charge else battle.order_attack(r, t)
+		if ok:
+			who.append(r)
+		else:
+			refused = r.name
+	charge_armed = false
+	_flash(t.pos, t.facing, t.footprint(), Color("ff5a45") if charge else Color("ffb13d"))
+	_answer(who, "%s %s" % ["charge" if charge else "attack", t.name], t.pos, Palette.BAD if charge else Palette.WARN)
+	if refused != "" and not who.is_empty():
+		hud.say(refused + " cannot carry out that order now.", Palette.WARN)
+
+
+## Shows that an order registered: a flash on the ground, a note at the spot, a knock in the hand and a sound.
+## Every order goes through here, whichever device gave it.
+func _answer(who: Array, text: String, at: Vector2, col := Palette.FRANCE) -> void:
+	if who.is_empty():
+		hud.stamp("No order. These men cannot obey now.", at, Palette.BAD, false)
+		sound.play("alarm")
+		return
+	var name: String = who[0].name if who.size() == 1 else "%d regiments" % who.size()
+	hud.stamp("%s: %s" % [name, text], at, col, true)
+	sound.play("order")
+	if paused:
+		for r in who:
+			waiting[r.id] = true
+	if input_kind == Controls.Kind.PAD:
+		Input.start_joy_vibration(_pad, 0.3, 0.5, 0.12)
+	elif input_kind == Controls.Kind.TOUCH:
+		Input.vibrate_handheld(30)
+
+
+func _flash(pos: Vector2, face: float, size: Vector2, col: Color) -> void:
+	_acks.append({"pos": pos, "face": face, "size": size, "col": col, "at": Time.get_ticks_msec()})
+
+
+## Each regiment's place and facing for a group move.
+func _plan_move(to: Vector2, face: float) -> Array:
+	var sel := selection()
+	if sel.is_empty():
+		return []
+	var c := Vector2.ZERO
+	for r in sel:
+		c += r.pos
+	c /= sel.size()
+	var out := []
+	if is_nan(face):
+		for r: Regiment in sel:
+			var p: Vector2 = to + (r.pos - c)
+			# March forward to face the way you go. Step back and keep facing the enemy.
+			var way := (to - c).angle()
+			var f := way if to.distance_to(c) > 60.0 and absf(angle_difference(way, r.facing)) < 1.4 else r.facing
+			out.append([r, p, f])
+		return out
+	return line_up(sel, to, face, _place_wide)
+
+
+## Places for a line of regiments with a chosen facing and width. A width of 0 takes the room it needs.
+## Too narrow a line folds into two or three. Then foot and guns stand in front, and horse behind.
+static func line_up(sel: Array, to: Vector2, face: float, wide: float) -> Array:
+	var side := Vector2.from_angle(face + PI * 0.5)
+	var need := 0.0
+	for r in sel:
+		need += r.footprint().x + 16.0
+	var rows := clampi(ceili((need - 16.0) / wide), 1, 3) if wide > 0.0 else 1
+	var list := sel.duplicate()
+	if rows > 1:
+		list.sort_custom(func(a, b): return a.is_cavalry() < b.is_cavalry() if a.is_cavalry() != b.is_cavalry() else a.id < b.id)
+	var out := []
+	var at := 0
+	var back := 0.0
+	for k in rows:
+		var n := ceili((list.size() - at) / float(rows - k))
+		var row := list.slice(at, at + n)
+		at += n
+		if row.is_empty():
+			break
+		row.sort_custom(func(a, b): return a.pos.dot(side) < b.pos.dot(side))
+		var used := 0.0
+		var deep := 0.0
+		for r in row:
+			used += r.footprint().x
+			deep = maxf(deep, r.footprint().y)
+		var gap := 16.0
+		if wide > 0.0 and row.size() > 1:
+			gap = maxf((wide - used) / (row.size() - 1), 16.0)
+		var x := -(used + gap * (row.size() - 1)) * 0.5
+		if k > 0:
+			back += deep * 0.5
+		for r in row:
+			var w: float = r.footprint().x
+			out.append([r, to + side * (x + w * 0.5) - Vector2.from_angle(face) * back, face])
+			x += w + gap
+		back += deep * 0.5 + 40.0
+	return out
+
+
+func _natural_width() -> float:
+	var w := -16.0
+	for r in selection():
+		w += r.footprint().x + 16.0
+	return w
+
+
+## The direction from the picked regiments to a place.
+func _way_to(to: Vector2) -> float:
+	var c := Vector2.ZERO
+	var sel := selection()
+	for r in sel:
+		c += r.pos
+	c /= maxf(1.0, sel.size())
+	return (to - c).angle() if to.distance_to(c) > 20.0 else -PI * 0.5 + yaw
+
+
+## The mouse or a finger draws the line from one end to the other. Left to right faces away from the viewer.
+func _draw_line_to(p: Vector2) -> void:
+	if p.distance_to(_line_from) > 22.0:
+		_place_at = (p + _line_from) * 0.5
+		_place_face = (p - _line_from).angle() - PI * 0.5
+		_place_wide = maxf(60.0, p.distance_to(_line_from))
+	else:
+		_place_at = _line_from
+		_place_face = NAN
+		_place_wide = 0.0
+
+
+func _start_placing(at: Vector2) -> void:
+	_placing = true
+	_place_at = at
+	_line_from = at
+	_place_face = NAN
+	_place_wide = 0.0
+
+
+func _march(to: Vector2, face: float) -> void:
+	var plan := _plan_move(to, face)
+	if plan.is_empty():
+		return
+	for m in plan:
+		battle.release(m[0])
+	var now := Time.get_ticks_msec()
+	var hurry: bool = is_nan(face) and now - _last_march[1] < double_time and to.distance_to(_last_march[0]) < 12.0 + zoom * 0.04
+	_last_march = [to, now]
+	plan = plan.filter(func(m): return battle.can_order(m[0]))
+	var next := adding() and not hurry
+	battle.march_group(plan, not hurry, next)
+	for m in plan:
+		var end: Vector2 = m[0].legs[-1][0] if not m[0].legs.is_empty() else m[0].order_pos
+		_flash(end, m[2] if not is_nan(m[2]) else (end - m[0].pos).angle(), m[0].footprint(), Color("dfe9ff"))
+	_answer(plan.map(func(m): return m[0]), "hurry here" if hurry else ("then march here" if next else "march here"), to)
+
+
+# --- Groups -----------------------------------------------------------------
+
+func group_name(i: int) -> String:
+	var g := battle.group(i)
+	if g.is_empty():
+		return "Empty"
+	for k in [["Foot", [Formations.Arm.LINE_INFANTRY]], ["Guns", [Formations.Arm.ARTILLERY]], ["Horse", [Formations.Arm.HEAVY_CAVALRY, Formations.Arm.LIGHT_CAVALRY]], ["Light foot", [Formations.Arm.LIGHT_INFANTRY]]]:
+		if g.all(func(r): return r.arm in k[1]):
+			return k[0]
+	return "Group of %d" % g.size()
+
+
+## A short press picks the group. A long press saves the picked regiments as the group.
+func _hold_keys(dt: float) -> void:
+	if _group_key >= 0:
+		_group_time += dt
+		if not Input.is_action_pressed("form_%d" % (_group_key + 1)):
+			_group_key = -1
+		elif _group_time >= 0.55 and _group_time - dt < 0.55 and not _group_old.is_empty():
+			# The press picked the group at once. Holding on means "save", so the old pick returns.
+			selected = _group_old.duplicate()
+			battle.groups[_group_key] = selected.duplicate()
+			_picked()
+			hud.say("Group saved: %s." % group_name(_group_key), Palette.GOOD)
+			sound.play("order")
+	# A finger that rests on the ground starts to draw a line.
+	if _touches.size() == 1 and _drag < SLOP and not _placing and hovered == null and not selection().is_empty():
+		_press_time += dt
+		if _press_time > 0.35:
+			_start_placing(ground_at(_touches.values()[0]))
+			Input.vibrate_handheld(25)
+	elif not _placing:
+		_press_time = 0.0
+
+
+func _recall(i: int) -> void:
+	var ids := battle.group(i).map(func(r): return r.id)
+	if ids.is_empty():
+		hud.say("That group is empty.", Palette.WARN)
+		sound.play("drop")
+		return
+	if selected == ids:
+		var c := Vector2.ZERO
+		for id in ids:
+			c += battle.unit(id).pos
+		focus = c / ids.size()          # a second press goes there
+	selected = ids
+	charge_armed = false
+	_picked()
+
+
+func _command(what: String) -> void:
+	match what:
+		"pause":
+			paused = not paused
+			_started = true
+		"menu":
+			_pause_menu()
+		"plays":
+			_open_plays()
+		"speed":
+			fast_lock = not fast_lock
+		"add":
+			add_lock = not add_lock
+			if add_lock:
+				hud.say("Tap regiments to add them. Tap Group again to stop.", Palette.FRANCE)
+		"clear":
+			_drop()
+		"halt":
+			var who := selection().filter(battle.can_order)
+			for r in who:
+				battle.release(r)
+				battle.order_halt(r)
+			if not selection().is_empty():
+				_answer(who, "halt", selection()[0].pos)
+		"fire":
+			var quiet := not all_quiet()
+			var who := shooters().filter(func(r): return battle.order_hold_fire(r, quiet))
+			for r in who:
+				battle.release(r)
+			if not selection().is_empty():
+				_answer(who, "hold your fire" if quiet else "fire at will", selection()[0].pos, Palette.WARN if quiet else Palette.FRANCE)
+		"charge":
+			if input_kind == Controls.Kind.TOUCH:
+				charge_armed = not charge_armed
+				if charge_armed:
+					hud.say("Now tap the enemy to charge.", Palette.BAD)
+			elif hovered_enemy():
+				_attack(hovered, true)
+		_:
+			var i := int(what.trim_prefix("form_")) - 1
+			if adding():
+				_recall(i)
+				return
+			var f := form_choices()
+			if i < f.size():
+				var who := []
+				for r in selection():
+					battle.release(r)
+					if battle.order_formation(r, f[i]):
+						who.append(r)
+				if not selection().is_empty():
+					_answer(who, Formations.FORM[f[i]].name.to_lower(), selection()[0].pos)
+
+
+## The picked regiments that carry muskets or guns.
+func shooters() -> Array:
+	return selection().filter(func(r): return not r.is_cavalry())
+
+
+func all_quiet() -> bool:
+	return not shooters().is_empty() and shooters().all(func(r): return r.hold_fire)
+
+
+func _card(id: int) -> void:
+	var again := selected == [id]
+	_pick(id, adding())
+	var r := battle.unit(id)
+	var w := field.at(r.pos, 5.0)
+	var in_view := not camera.is_position_behind(w) and get_viewport().get_visible_rect().grow_individual(-40, -120, -40, -210).has_point(camera.unproject_position(w))
+	if (again and not selected.is_empty()) or input_kind == Controls.Kind.PAD or not in_view:
+		focus = r.pos         # show the regiment that was picked
+
+
+func _cycle(step: int) -> void:
+	var mine := battle.units.filter(func(r): return r.side == 0 and r.fighting()).map(func(r): return r.id)
+	if mine.is_empty():
+		return
+	var i: int = mine.find(selected[-1]) if not selected.is_empty() else (-1 if step > 0 else 0)
+	var id: int = mine[posmod(i + step, mine.size())]
+	if adding():
+		if not id in selected:
+			selected.append(id)
+	else:
+		selected = [id]
+	focus = battle.unit(id).pos
+	_picked()
+
+
+# --- Input ------------------------------------------------------------------
+
+func _input(e: InputEvent) -> void:
+	if e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value) > 0.4):
+		_pad = e.device
+		input_kind = Controls.Kind.PAD
+	elif e is InputEventScreenTouch or e is InputEventScreenDrag:
+		input_kind = Controls.Kind.TOUCH
+	elif e.device != InputEvent.DEVICE_ID_EMULATION and (e is InputEventKey or e is InputEventMouseButton or (e is InputEventMouseMotion and e.relative.length() > 3.0)):
+		input_kind = Controls.Kind.KEYS
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if hud.menu_open():
+		if (e.is_action_pressed("back") or e.is_action_pressed("menu")) and _started:
+			hud.close_menu()
+		elif hud.back_choice != "" and (e.is_action_pressed("back") or e.is_action_pressed("menu")):
+			sound.play("drop")
+			_menu_choice(hud.back_choice)
+		return
+	if map.visible:
+		map.hear(e)
+		return
+	if e is InputEventScreenTouch or e is InputEventScreenDrag:
+		_touch(e)
+		return
+	if e is InputEventMouse and e.device != InputEvent.DEVICE_ID_EMULATION:
+		_mouse(e)
+		return
+	if e.is_echo():
+		return
+	if e.is_action_pressed("act"):
+		if hovered and hovered.side == 0:
+			_pick(hovered.id, adding())
+		elif hovered and not selection().is_empty():
+			_attack(hovered, false)
+		elif not selection().is_empty():
+			_start_placing(aim_point())
+		else:
+			_need_pick(aim_point())
+	elif e.is_action_released("act") and _placing:
+		_placing = false
+		_march(_place_at, _place_face)
+	elif e.is_action_pressed("back"):
+		if _placing:
+			_placing = false
+			sound.play("drop")
+		else:
+			_drop()
+	elif e.is_action_pressed("hold_fire") or (e.is_action_pressed("charge") and e is InputEventJoypadButton and adding()):
+		_command("fire")
+	elif e.is_action_pressed("charge"):
+		_command("charge" if hovered_enemy() else "halt")
+	elif e.is_action_pressed("pause") or e.is_action_pressed("menu"):
+		_command("pause" if e.is_action_pressed("pause") else "menu")
+	elif e.is_action_pressed("plays"):
+		_open_plays()
+	elif e.is_action_pressed("prev_unit"):
+		_cycle(-1)
+	elif e.is_action_pressed("next_unit"):
+		_cycle(1)
+	elif e.is_action_pressed("select_all"):
+		selected = battle.units.filter(func(r): return r.side == 0 and r.fighting()).map(func(r): return r.id)
+		_picked()
+	elif e.is_action_pressed("find"):
+		# To the picked regiment, or to the last piece of news.
+		if not selection().is_empty():
+			focus = selection()[0].pos
+		elif _news_at != Vector2.INF:
+			focus = _news_at
+	else:
+		for i in 4:
+			if e.is_action_pressed("form_%d" % (i + 1)):
+				if adding():
+					_group_key = i
+					_group_time = 0.0
+					_group_old = selected.duplicate()
+					_recall(i)
+					return
+				_command("form_%d" % (i + 1))
+
+
+func _mouse(e: InputEventMouse) -> void:
+	_pointer = e.position
+	if e is InputEventMouseMotion:
+		if e.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
+			_pan(e.relative)
+		elif _placing:
+			_draw_line_to(ground_at(e.position))
+		return
+	if not e is InputEventMouseButton:
+		return
+	_look()
+	match e.button_index:
+		MOUSE_BUTTON_WHEEL_UP:
+			zoom = maxf(45.0, zoom * 0.9)
+		MOUSE_BUTTON_WHEEL_DOWN:
+			zoom = minf(700.0, zoom * 1.1)
+		MOUSE_BUTTON_LEFT:
+			if e.pressed:
+				if hovered and hovered.side == 0:
+					_pick(hovered.id, e.shift_pressed)
+				elif not e.shift_pressed:
+					_drop()
+		MOUSE_BUTTON_RIGHT:
+			if e.pressed and not selection().is_empty():
+				if hovered_enemy():
+					_attack(hovered, false)
+				else:
+					_start_placing(ground_at(e.position))
+			elif not e.pressed and _placing:
+				_placing = false
+				_march(_place_at, _place_face)
+
+
+func _pan(by: Vector2) -> void:
+	focus = battle.terrain.clamp_inside(focus - by.rotated(yaw) * zoom * 0.0011, 0.0)
+
+
+func _touch(e: InputEvent) -> void:
+	if e is InputEventScreenTouch:
+		if e.pressed:
+			if hud.covers(e.position):
+				return
+			if _touches.is_empty():
+				_drag = 0.0
+				_press_time = 0.0
+				_finger_from = e.position
+				press_at = e.position
+				press_time = Time.get_ticks_msec()
+			else:
+				_drag = 9999.0       # two fingers never make a tap
+			_touches[e.index] = e.position
+		else:
+			if not _touches.erase(e.index):
+				return              # it came down on a button or a menu
+			if _placing:
+				_placing = false
+				# A long press that never moved is still an order to march there.
+				if _drag < SLOP:
+					_place_face = NAN
+				_march(_place_at, _place_face)
+				return
+			if _drag < SLOP and _touches.is_empty():
+				_tap(e.position)
+		return
+	if not _touches.has(e.index):
+		return
+	# A finger always trembles. Only its distance from where it came down makes a drag.
+	_drag = maxf(_drag, e.position.distance_to(_finger_from))
+	if _placing:
+		_touches[e.index] = e.position
+		_draw_line_to(ground_at(e.position))
+		return
+	if _touches.size() >= 2:
+		var other := Vector2.ZERO
+		for k in _touches:
+			if k != e.index:
+				other = _touches[k]
+		var was: Vector2 = _touches[e.index] - other
+		var now: Vector2 = e.position - other
+		if was.length() > 20.0 and now.length() > 20.0:
+			zoom = clampf(zoom * was.length() / now.length(), 45.0, 700.0)
+			yaw = wrapf(yaw - was.angle_to(now), -PI, PI)
+	elif _drag >= SLOP:
+		_pan(e.relative)
+	_touches[e.index] = e.position
+
+
+func _tap(p: Vector2) -> void:
+	_pointer = p
+	var to := ground_at(p)
+	var r := _unit_near(to, p)
+	if r and r.side == 0:
+		_pick(r.id, adding())
+	elif r and not selection().is_empty():
+		_attack(r, charge_armed)
+	elif not selection().is_empty():
+		_march(to, NAN)
+	else:
+		_need_pick(to)
+
+
+# --- Marks and news ---------------------------------------------------------
+
+func _draw_marks() -> void:
+	marks.begin()
+	var half := 0.5 + zoom * 0.0022
+	for i in battle.held.size():
+		marks.ring(battle.terrain.keys[i].pos, Battle.KEY_REACH, half * 0.6, Palette.side(battle.held[i]) if battle.held[i] >= 0 else Color("5b4a3a"))
+	if not paused:
+		waiting.clear()
+	# While time stands still, every order given shows on the ground, for picked regiments or not.
+	if paused:
+		for r: Regiment in battle.units:
+			if r.side == 0 and r.fighting() and not r.id in selected:
+				_draw_order(r, half * 0.75, 0.6)
+	for r: Regiment in selection():
+		marks.box(r.pos, r.facing, r.footprint(), half, Color("ffffff"))
+		if r.is_infantry() and r.form != Formations.Form.SQUARE:
+			marks.arc(r.pos, r.facing, 1.0 if r.form == Formations.Form.SKIRMISH else 0.6, Formations.ARM[r.arm].range, Color(1, 1, 1, 0.55))
+		elif r.is_artillery() and r.form == Formations.Form.DEPLOYED:
+			marks.arc(r.pos, r.facing, 0.30, Formations.CANISTER_RANGE, Color(1, 1, 1, 0.55))
+		_draw_order(r, half, 1.0)
+	# A new order flashes: a wide frame closes on the place, then fades.
+	var now := Time.get_ticks_msec()
+	_acks = _acks.filter(func(a): return now - a.at < ACK_TIME)
+	for a in _acks:
+		var t: float = (now - a.at) / float(ACK_TIME)
+		var close := maxf(0.0, 1.0 - t * 3.0)
+		marks.box(a.pos, a.face, a.size + Vector2(70, 70) * close, half * (2.4 - t), Color(a.col, minf(1.0, 2.5 * (1.0 - t))))
+	if _placing:
+		for m in _plan_move(_place_at, _place_face):
+			marks.box(m[1], m[2], m[0].footprint(), half, Color("ffe9a8"))
+	marks.finish()
+
+
+const SLOP := 30.0            # how far a finger may stray and still tap, in screen units (about 3 mm on a phone)
+const ACK_TIME := 1300        # milliseconds that a new order flashes
+
+
+## Where a regiment goes or whom it attacks.
+func _draw_order(r: Regiment, half: float, strong: float) -> void:
+	var blue := Color(Color("bcd2ff"), strong)
+	match r.order:
+		Regiment.Order.MOVE:
+			var from := r.pos
+			var legs := [[r.order_pos, r.order_facing]] + r.legs
+			for leg in legs:
+				marks.arrow(from, leg[0], half, blue)
+				if leg == legs[-1]:
+					marks.box(leg[0], leg[1] if not is_nan(leg[1]) else (leg[0] - from).angle(), r.footprint(), half * 0.7, blue)
+				from = leg[0]
+		Regiment.Order.ATTACK, Regiment.Order.CHARGE:
+			var t := battle.unit(r.order_target)
+			if t and troops.seen(t):
+				marks.arrow(r.pos, t.pos, half, Color(Color("ffb13d") if r.order == Regiment.Order.ATTACK else Color("ff5a45"), strong))
+
+
+func _hear() -> void:
+	for e in battle.events:
+		var r: Regiment = battle.unit(e.get("id", -1))
+		var far := focus.distance_to(r.pos) if r else 0.0
+		var ours := r != null and r.side == 0
+		if ours and e.type in ["waver", "rout", "destroyed", "swim"]:
+			_news_at = r.pos
+		match e.type:
+			"volley":
+				troops.volley(e)
+				sound.play("cannon" if r.is_artillery() else "volley", far)
+			"impact":
+				sound.play("clash", far)
+			"colonel":
+				hud.say("Colonel %s of the %s is %s." % [r.colonel, r.name, "killed" if e.killed else "wounded"], Palette.BAD)
+			"key":
+				var mine: bool = e.side == 0
+				_news_at = battle.terrain.keys[e.key].pos
+				hud.say("%s %s." % ["We take" if mine else "The Austrians take", battle.terrain.keys[e.key].name], Palette.GOOD if mine else Palette.BAD)
+			"swim":
+				hud.say("%s tries to swim the river. Men drown." % r.name, Palette.BAD if ours else Palette.GOOD)
+			"repulsed":
+				hud.say("%s is thrown back by a square." % r.name, Palette.side(r.side))
+			"waver":
+				if ours:
+					hud.say(r.name + " is wavering.", Palette.WARN)
+			"rout":
+				hud.say(r.name + (" is routing!" if ours else " breaks and runs."), Palette.BAD if ours else Palette.GOOD)
+				if ours:
+					sound.play("alarm")
+			"rally":
+				if ours:
+					hud.say(r.name + " has rallied.", Palette.GOOD)
+			"destroyed":
+				hud.say(r.name + " is destroyed.", Palette.BAD if ours else Palette.GOOD)
+	battle.events.clear()
+	_warn_of_horse()
+
+
+## Tell the player when enemy cavalry bears down on infantry that is not in square.
+func _warn_of_horse() -> void:
+	if battle.ticks % 10 != 0:
+		return
+	for h in battle.units:
+		if h.side == 0 or not h.seen or h.order != Regiment.Order.CHARGE or not h.is_cavalry():
+			continue
+		var t := battle.unit(h.order_target)
+		if t and t.is_infantry() and t.fighting() and not t.shuts_out_horse() and h.gap_to(t) < 330.0 and battle.time - _spoken.get(t.id, -99.0) > 25.0:
+			_spoken[t.id] = battle.time
+			hud.say("Cavalry is charging %s. Form square!" % t.name, Palette.BAD)
+			sound.play("alarm")

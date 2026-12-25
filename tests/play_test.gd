@@ -1,0 +1,575 @@
+extends SceneTree
+## Drives the real game with controller events, as a player would.
+## xvfb-run godot -s tests/play_test.gd
+
+var _failed := 0
+var m
+
+
+func _init() -> void:
+	_go.call_deferred()
+
+
+func ok(c: bool, what: String) -> void:
+	print(("ok   " if c else "FAIL ") + what)
+	_failed += 0 if c else 1
+
+
+func wait(n := 3) -> void:
+	for i in n:
+		await process_frame
+
+
+func press(b: int, on := true) -> void:
+	var e := InputEventJoypadButton.new()
+	e.button_index = b
+	e.pressed = on
+	e.device = 1        # not device 0, as on a Steam Deck
+	Input.parse_input_event(e)
+	await wait()
+
+
+func tap(b: int) -> void:
+	await press(b)
+	await press(b, false)
+
+
+func axis(a: int, v: float) -> void:
+	var e := InputEventJoypadMotion.new()
+	e.axis = a
+	e.axis_value = v
+	e.device = 1
+	Input.parse_input_event(e)
+	await wait()
+
+
+## Groups, drawn lines, queued marches and double taps, all on the pad.
+func _finesse() -> void:
+	m.paused = true
+	m.double_time = 3000   # frames are slow without a graphics card
+	await axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	ok(m.hud._buttons["form_1"].visible and "Foot" in m.hud._buttons["form_1"].text, "holding LT shows the groups")
+	await tap(JOY_BUTTON_DPAD_UP)
+	await axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	ok(m.selected == [0, 1, 2, 3], "LT and D-pad up pick the foot")
+	ok(m.battle.unit(0).next_form != Formations.Form.LINE or m.battle.unit(0).form == Formations.Form.LINE, "no formation order leaks")
+	# Draw a line: hold A, turn it east with the left stick, widen it with the right stick.
+	m.focus = Vector2(700, 1000)
+	await wait()
+	await press(JOY_BUTTON_A)
+	ok(m._placing, "A on open ground starts the line")
+	await axis(JOY_AXIS_LEFT_Y, -1.0)
+	await axis(JOY_AXIS_LEFT_Y, 0.0)
+	var yaw: float = m.yaw
+	await axis(JOY_AXIS_RIGHT_X, 1.0)
+	await wait(20)
+	await axis(JOY_AXIS_RIGHT_X, 0.0)
+	ok(m._place_wide > m._natural_width() + 10.0, "the right stick widens the line")
+	ok(m.yaw == yaw, "the view does not turn meanwhile")
+	var wide: float = m._place_wide
+	await press(JOY_BUTTON_A, false)
+	var xs := range(4).map(func(i): return m.battle.unit(i).order_pos.x)
+	ok(absf(xs.max() - xs.min() + (m.battle.unit(0).footprint().x + m.battle.unit(3).footprint().x) * 0.5 - wide) < 30.0, "the regiments spread over the line: %s for %.0f" % [xs, wide])
+	ok(m.battle.unit(0).pace > 0.0, "they march together")
+	# LT and X hold the fire.
+	await axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	await tap(JOY_BUTTON_X)
+	ok(range(4).all(func(i): return m.battle.unit(i).hold_fire), "LT and X hold the fire of all four")
+	ok(m.battle.unit(0).order == Regiment.Order.MOVE, "and they keep marching")
+	await tap(JOY_BUTTON_X)
+	await axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	ok(not m.battle.unit(0).hold_fire, "the same press lets them fire again")
+	# LT and A add a second march.
+	m.focus = Vector2(500, 1000)
+	await wait()
+	await axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	await tap(JOY_BUTTON_A)
+	await axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	ok(m.battle.unit(0).legs.size() == 1, "LT and A queue a march")
+	# Two quick taps hurry.
+	m._last_march = [Vector2.INF, 0]
+	m._last_pick = [-1, 0]
+	await tap(JOY_BUTTON_A)
+	await tap(JOY_BUTTON_A)
+	ok(m.battle.unit(0).pace == 0.0 and m.battle.unit(0).legs.is_empty(), "a double tap hurries")
+	# Save a group.
+	m.selected = [4, 6]
+	await axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	await press(JOY_BUTTON_DPAD_LEFT)
+	await create_timer(0.8).timeout
+	await press(JOY_BUTTON_DPAD_LEFT, false)
+	await axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	ok(m.battle.groups[3] == [4, 6], "LT and a long press save a group")
+	# Two quick taps on a regiment pick its kind.
+	m.selected = []
+	m.focus = m.battle.unit(7).pos
+	m._last_march = [Vector2.INF, 0]
+	m._last_pick = [-1, 0]
+	await tap(JOY_BUTTON_A)
+	await tap(JOY_BUTTON_A)
+	ok(m.selected.has(7) and m.selected.has(8), "a double tap picks both batteries")
+
+
+func finger(p: Vector2, down: bool, index := 0) -> void:
+	var e := InputEventScreenTouch.new()
+	e.index = index
+	e.position = p
+	e.pressed = down
+	Input.parse_input_event(e)
+	await wait(2)
+
+
+## Moves a finger that is already down.
+func slide(from: Vector2, to: Vector2, index := 0) -> void:
+	var e := InputEventScreenDrag.new()
+	e.index = index
+	e.position = to
+	e.relative = to - from
+	Input.parse_input_event(e)
+	await process_frame
+
+
+## A real tap: the finger trembles on the way.
+func wobbly_tap(p: Vector2) -> void:
+	await finger(p, true)
+	var at := p
+	for d in [Vector2(6, 3), Vector2(-5, 6), Vector2(7, -4), Vector2(-6, -5), Vector2(4, 5)]:
+		await slide(at, p + d)
+		at = p + d
+	await finger(at, false)
+
+
+func _fingers() -> void:
+	m.queue_free()
+	await wait()
+	SaveGame.clear()
+	m = load("res://view/main.tscn").instantiate()
+	root.add_child(m)
+	await wait(5)
+	m._menu_choice("field:danube_1809")
+	m.input_kind = Controls.Kind.TOUCH
+	m.zoom = 260.0
+	await wait()
+	var r: Regiment = m.battle.unit(1)
+	m.focus = r.pos + Vector2(0, -60)
+	await wait()
+	var plate: Vector2 = m.camera.unproject_position(m.field.at(r.pos, 15.0)) + Vector2(0, -23)
+	await finger(plate + Vector2(38, 0), true)
+	ok(m.hovered == r, "a regiment lights up under the finger, even beside its plate")
+	ok(Time.get_ticks_msec() - m.press_time < 1500 and m.press_at.distance_to(plate + Vector2(38, 0)) < 1.0, "the press shows at once")
+	await finger(plate + Vector2(38, 0), false)
+	ok(m.selected == [1], "it is picked")
+	ok(m._acks.size() > 0 and m.hud.cards[1].lift > 0.0, "the pick flashes and the card jumps")
+	m._last_pick = [-1, 0]
+	await wobbly_tap(plate)
+	ok(m.selected.is_empty(), "a later tap lets it go")
+	m._last_pick = [-1, 0]
+	await wobbly_tap(plate)
+	ok(m.selected == [1], "a trembling finger still picks")
+	var spot: Vector2 = m.camera.unproject_position(m.field.at(r.pos + Vector2(60, -170)))
+	await wobbly_tap(spot)
+	ok(r.order == Regiment.Order.MOVE, "a trembling finger still gives a march")
+	ok(m.hud._stamps.size() == 1 and m.waiting.has(1), "and the march is answered")
+	# Two fingers turn the view. They never give an order.
+	m.battle.order_halt(r)
+	await finger(Vector2(500, 300), true, 0)
+	await finger(Vector2(700, 300), true, 1)
+	await finger(Vector2(500, 300), false, 0)
+	await finger(Vector2(700, 300), false, 1)
+	ok(r.order == Regiment.Order.HOLD, "two fingers give no order")
+	# A near miss beside the buttons sends nobody anywhere.
+	var bar: Rect2 = m.hud._bar.get_global_rect()
+	await finger(Vector2(bar.position.x + 115, bar.position.y - 3), true)
+	await finger(Vector2(bar.position.x + 115, bar.position.y - 3), false)
+	ok(r.order == Regiment.Order.HOLD, "a near miss beside a button gives no order")
+	# A card acts when the finger comes down.
+	m._drop()
+	var card: Vector2 = m.hud.cards[2].get_global_rect().get_center()
+	await finger(card, true)
+	ok(m.selected == [2], "a card picks before the finger lifts: %s at %s of %s" % [m.selected, card, root.size])
+	await finger(card, false)
+	ok(m.selected == [2], "and once only")
+	m._drop()
+	await finger(spot, true)
+	await finger(spot, false)
+	ok(m.hud._stamps[0].text.begins_with("Pick a regiment"), "a tap with nobody picked says so")
+	# Buttons that switch must switch once, and menus must hear a finger.
+	var group: Vector2 = m.hud._buttons["add"].get_global_rect().get_center()
+	await finger(group, true)
+	await finger(group, false)
+	ok(m.add_lock, "Group turns on once")
+	var menu: Vector2 = m.hud._buttons["menu"].get_global_rect().get_center()
+	await finger(menu, true)
+	await finger(menu, false)
+	ok(m.hud.menu_open(), "Menu opens under a finger")
+	var back: Vector2 = m.hud._menu_box.get_child(-1).get_child(0).get_global_rect().get_center()
+	await finger(back, true)
+	await finger(back, false)
+	ok(not m.hud.menu_open(), "Resume closes it")
+	# The plus and minus boxes in camp.
+	m._menu_choice("general:friant")
+	m.input_kind = Controls.Kind.TOUCH
+	m.war.regiments[0].men = 400
+	await wait()
+	var rows: Array = m.hud._menu_box.find_children("*", "CampRow", true, false)
+	var box: Rect2 = rows[0].get_global_rect()
+	var plus := Vector2(box.end.x - 20 * m.hud._menu.scale.x, box.get_center().y)
+	await finger(plus, true)
+	await finger(plus, false)
+	ok(m.war.regiments[0].draft == 20, "plus adds twenty recruits: %d" % m.war.regiments[0].draft)
+	SaveGame.clear(SaveGame.WAR_PATH)
+	SaveGame.clear()
+
+
+## A war on the pad: choose a general, plan recruits, fight, retreat, return to camp, and resume.
+func _war() -> void:
+	m.queue_free()
+	await wait()
+	m = load("res://view/main.tscn").instantiate()
+	root.add_child(m)
+	await wait(5)
+	await tap(JOY_BUTTON_DPAD_RIGHT)
+	await tap(JOY_BUTTON_A)
+	await tap(JOY_BUTTON_DPAD_RIGHT)
+	await tap(JOY_BUTTON_A)
+	ok(m.war != null and m.war.general.name == "Friant", "the second general takes command")
+	ok(m.hud.menu_open() and SaveGame.exists(SaveGame.WAR_PATH), "the camp opens and is saved")
+	m.war.regiments[1].men = 400
+	await tap(JOY_BUTTON_DPAD_DOWN)
+	await tap(JOY_BUTTON_DPAD_RIGHT)
+	ok(m.war.regiments[1].draft == 20 and m.war.regiments[0].draft == 0, "down and right plan recruits for the second regiment")
+	await tap(JOY_BUTTON_DPAD_LEFT)
+	ok(m.war.regiments[1].draft == 0, "left takes them back")
+	await tap(JOY_BUTTON_A)
+	ok(m.war.regiments[1].draft == 200, "A fills it up")
+	for i in 8:
+		await tap(JOY_BUTTON_DPAD_DOWN)
+	await tap(JOY_BUTTON_A)
+	ok(not m.hud.menu_open() and m.battle.scenario == "laber_1809", "March starts the battle")
+	ok(m.battle.unit(1).name == "48e Ligne" and m.battle.unit(1).men == 600, "the filled regiment is in the line")
+	m.battle.unit(0).men = 450
+	await tap(JOY_BUTTON_START)
+	# The battle in the war can be resumed.
+	m.queue_free()
+	await wait()
+	m = load("res://view/main.tscn").instantiate()
+	root.add_child(m)
+	await wait(5)
+	await tap(JOY_BUTTON_A)
+	ok(m.war != null and m.battle.unit(0).men == 450 and not m.hud.menu_open(), "Continue war resumes the battle")
+	await tap(JOY_BUTTON_START)
+	await tap(JOY_BUTTON_DPAD_RIGHT)
+	await tap(JOY_BUTTON_DPAD_RIGHT)
+	await tap(JOY_BUTTON_A)
+	await tap(JOY_BUTTON_DPAD_RIGHT)
+	await tap(JOY_BUTTON_A)
+	await create_timer(1.6).timeout
+	ok(m.war.defeats == 1 and m.war.stage == 1, "leaving the field loses the battle")
+	await tap(JOY_BUTTON_A)
+	ok(m.hud.menu_open() and m.battle.scenario == "piave_1809", "back in camp, before the next field")
+	ok(m.war.regiments[0].men > 450 and m.war.regiments[0].men < 600, "some of the lost men came back")
+	var men: int = m.war.regiments[0].men
+	var w := SaveGame.read_war()
+	ok(w.regiments[0].men == men and SaveGame.read(SaveGame.WAR_PATH) == null, "the camp is saved without a battle")
+	SaveGame.clear(SaveGame.WAR_PATH)
+
+
+func map_tap(p: Vector2) -> void:
+	for on in [true, false]:
+		var e := InputEventScreenTouch.new()
+		e.position = m.map.get_viewport_transform() * p
+		e.pressed = on
+		Input.parse_input_event(e)
+		await wait()
+
+
+func restart() -> void:
+	m.queue_free()
+	await wait()
+	m = load("res://view/main.tscn").instantiate()
+	root.add_child(m)
+	await wait(5)
+
+
+## Lets the Austrians finish their turn. Stops at a battle or an event.
+func _austrians() -> void:
+	for i in 400:
+		m.map._wait = 0.0
+		await process_frame
+		if not m.campaign.foes_move or not m.campaign.pending.is_empty():
+			break
+	await create_timer(0.8).timeout
+
+
+## The campaign map: march, camp, depot, week, event, battle and resume on the pad, then marches with a finger.
+func _map() -> void:
+	await restart()
+	await tap(JOY_BUTTON_A)
+	await tap(JOY_BUTTON_A)
+	ok(m.campaign != null and m.campaign.armies[0].general.name == "Saint-Hilaire", "A twice starts a campaign")
+	await tap(JOY_BUTTON_A)
+	ok(m.map.visible and not m.hud.menu_open(), "the map is open")
+	var c: Campaign = m.campaign
+	var a: CampaignArmy = c.armies[0]
+	c.seen = CampaignEvents.LIST.keys()
+	# The courts: RT, the first king, a promise. Then the German divisions and two corps leave the stage.
+	await axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	await axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	ok(m.hud.menu_open() and m.hud.back_choice == "campaign:map", "RT opens the courts")
+	await tap(JOY_BUTTON_A)
+	ok(m.hud.back_choice == "campaign:courts:bavaria", "A opens Bavaria")
+	await tap(JOY_BUTTON_A)
+	ok(c.courts.bavaria.promise == "given" and m.hud.menu_open(), "A promises Salzburg, and the courts show it")
+	ok(SaveGame.read_campaign().courts.bavaria.promise == "given", "the promise is saved")
+	await tap(JOY_BUTTON_B)
+	ok(not m.hud.menu_open(), "B leads back to the map")
+	for x in c.armies.slice(5):
+		x.at = ""
+		x.away = 99
+		x.arrives = false
+		x.court = ""
+	c.courts.clear()
+	m.map.spot = a.at
+	await tap(JOY_BUTTON_DPAD_RIGHT)
+	ok(m.map.spot == "munich", "D-pad right points at Munich: %s" % m.map.spot)
+	ok(m.map._b.go.visible and "Munich" in m.map._b.go.text, "the button says what A does")
+	await tap(JOY_BUTTON_A)
+	ok(a.at == "munich" and m.map._note.ok, "A marches there, and a note says so")
+	var saved := SaveGame.read_campaign()
+	ok(saved != null and saved.armies[0].at == "munich", "every march is saved")
+	m.map.spot = "vienna"
+	await tap(JOY_BUTTON_A)
+	ok(a.at == "munich" and not m.map._note.ok, "A on a far town says why nothing happened")
+	await tap(JOY_BUTTON_RIGHT_SHOULDER)
+	ok(m.map.chosen == 1 and m.map.spot == "verona", "RB picks the Army of Italy")
+	await axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	await axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	ok("verona" in c.depots[0], "LT builds a depot")
+	await tap(JOY_BUTTON_X)
+	ok(m.hud.menu_open() and m._division() == c.armies[1], "X opens the camp of the picked army")
+	c.armies[1].regiments[0].men = 500
+	await tap(JOY_BUTTON_DPAD_RIGHT)
+	ok(c.armies[1].regiments[0].draft == 20, "right plans recruits")
+	await tap(JOY_BUTTON_B)
+	ok(not m.hud.menu_open() and m.map.visible, "B leads back to the map")
+	await axis(JOY_AXIS_LEFT_X, 1.0)
+	await axis(JOY_AXIS_LEFT_X, 0.0)
+	ok(m.map.spot == "treviso", "the stick moves the pointer too: %s" % m.map.spot)
+	# An order from the Emperor: View, the first order, "Promise it sooner".
+	await tap(JOY_BUTTON_BACK)
+	ok(m.hud.menu_open() and m.hud.back_choice == "campaign:map", "View opens the orders")
+	await tap(JOY_BUTTON_DPAD_RIGHT)
+	await tap(JOY_BUTTON_A)
+	ok(m.hud.back_choice == "campaign:orders:trieste", "A opens the first order in Italy")
+	await tap(JOY_BUTTON_DPAD_DOWN)
+	await tap(JOY_BUTTON_A)
+	ok(c.promises.get("trieste", {}).get("how") == 1 and "Promised" in m.map._note.text, "down and A promise it sooner, and the map answers")
+	c.promises.clear()
+	c.owner.trieste = 0
+	c.check_orders()
+	c.owner.trieste = 1
+	await wait(6)
+	ok(m.hud.menu_open() and c.laurels.is_empty(), "a reward shows itself")
+	await create_timer(0.6).timeout
+	await tap(JOY_BUTTON_B)
+	ok(not m.hud.menu_open(), "B closes it")
+	# A reform: L3, a card, the decree.
+	var before: float = c.will[0]
+	await tap(JOY_BUTTON_LEFT_STICK)
+	ok(m.hud.menu_open(), "L3 opens the reforms")
+	await tap(JOY_BUTTON_DPAD_RIGHT)
+	await tap(JOY_BUTTON_A)
+	ok(c.decree[0].is_empty() and m.hud.back_choice == "campaign:reforms:columns", "A opens the second reform, and signs nothing yet")
+	await tap(JOY_BUTTON_B)
+	ok(m.hud.back_choice == "campaign:map", "B goes back to all of them")
+	await tap(JOY_BUTTON_A)
+	await tap(JOY_BUTTON_A)
+	ok(c.decree[0].get("id") == "columns" and c.will[0] == before - 3.0 and not m.hud.menu_open(), "A twice signs the decree")
+	ok("Assault columns" in m.map._note.text and SaveGame.read_campaign().decree[0].id == "columns", "the map answers, and it is saved")
+	# The Austrian turn, with a battle in it.
+	c.armies[2].at = "salzburg"
+	c.armies[3].at = "linz"
+	a.thin(0.5)
+	await tap(JOY_BUTTON_Y)
+	ok(c.foes_move, "Y ends the week")
+	await _austrians()
+	ok(not c.pending.is_empty() and c.defender() == a and m.hud.menu_open(), "a corps attacks the weak army at Munich")
+	# Close the game with the battle unanswered, and come back.
+	await restart()
+	await tap(JOY_BUTTON_A)
+	c = m.campaign
+	ok(c != null and not c.pending.is_empty() and m.hud.menu_open(), "the question is still there after a restart")
+	await create_timer(0.7).timeout
+	await tap(JOY_BUTTON_A)
+	ok(not m.map.visible and m.battle.units.size() == 19 and not m.get_viewport().disable_3d, "A leads the battle")
+	m.battle.unit(0).men -= 50
+	await tap(JOY_BUTTON_START)
+	var men: int = m.battle.unit(0).men
+	await restart()
+	await tap(JOY_BUTTON_A)
+	ok(m.campaign != null and not m.map.visible and m.battle.unit(0).men == men, "Continue brings the campaign battle back")
+	c = m.campaign
+	m.battle.concede(1)
+	await wait(4)
+	ok(m.map.visible and m.hud.menu_open() and c.pending.is_empty(), "the battle ends on the map, with a report")
+	ok(c.armies[0].regiments[0].battles == 1 and c.armies[0].at == "munich", "the regiments remember it, and Munich holds")
+	await create_timer(1.5).timeout
+	await tap(JOY_BUTTON_A)
+	await _austrians()
+	while not c.pending.is_empty():
+		c.leave_it()
+		m.hud.close_menu()
+		await _austrians()
+	m.hud.close_menu()
+	ok("columns" in c.decreed[0], "the reform is ready after a week")
+	ok(c.week == 1 and not c.foes_move, "the week closes")
+	# An event on the pad.
+	c.event = {"id": "class_1810", "army": 0}
+	m._map_wants("event")
+	await create_timer(0.7).timeout
+	var will: float = c.will[0]
+	await tap(JOY_BUTTON_DPAD_DOWN)
+	await tap(JOY_BUTTON_A)
+	ok(c.event.is_empty() and c.will[0] == maxf(0.0, will - 2.0), "down and A choose the second answer")
+	await tap(JOY_BUTTON_A)
+	ok(not m.hud.menu_open(), "A returns to the map")
+	# Fingers: one tap shows the plan, the next carries it out.
+	for x in c.armies.slice(2, 5):
+		x.at = ["graz", "raab", "pressburg"][c.armies.find(x) - 2]
+	a = c.armies[0]
+	a.at = "munich"
+	a.steps = 0
+	a.tired = 0
+	c.owner.landshut = 0
+	await map_tap(m.map.place("munich"))
+	ok(m.map.chosen == 0, "a tap picks an army")
+	await map_tap(m.map.place("landshut") + Vector2(9, -6))
+	ok(a.at == "munich" and m.map.spot == "landshut" and "Tap again" in m.map._note.text, "the first tap shows the plan")
+	await map_tap(m.map.place("landshut"))
+	ok(a.at == "landshut", "the second tap marches")
+	ok("Army of Italy" in m.map.advice(), "the note points to the other army: %s" % m.map.advice())
+	await map_tap(Vector2(m.map.size.x - 30.0, 200.0))
+	ok(m.map._note.text == "Tap a town", "a tap on empty paper gets an answer")
+	a.at = "munich"
+	a.steps = 0
+	await map_tap(m.map.place("munich"))
+	await map_tap(m.map._road("munich", "salzburg")[9])
+	ok(m.map.spot == "salzburg", "a tap on an arrow means its town")
+	c.foes_move = true
+	m.map._wait = 99.0
+	c.queue = []
+	m.map.advice()
+	ok("Austrians" in m.map.advice(), "the note says whose turn it is")
+	c.foes_move = false
+	for x in c.side_armies(0):
+		x.steps = 2
+	ok("End week" in m.map.advice(), "with no march left, it says to end the week")
+	SaveGame.clear(SaveGame.CAMPAIGN_PATH)
+
+
+func _go() -> void:
+	SaveGame.clear()
+	SaveGame.clear(SaveGame.CAMPAIGN_PATH)
+	SaveGame.clear(SaveGame.WAR_PATH)
+	m = load("res://view/main.tscn").instantiate()
+	root.add_child(m)
+	await wait(5)
+	ok(m.hud.menu_open(), "title menu is open")
+	await tap(JOY_BUTTON_DPAD_RIGHT)
+	await tap(JOY_BUTTON_DPAD_RIGHT)
+	await tap(JOY_BUTTON_A)
+	ok(m.hud.menu_open(), "New battle offers the battlefields")
+	await tap(JOY_BUTTON_A)
+	ok(m.hud.menu_open(), "a battlefield opens its page of history")
+	await tap(JOY_BUTTON_A)
+	ok(not m.hud.menu_open(), "A starts the battle")
+	ok(m.paused and m.battle.time == 0.0, "the battle starts paused")
+	ok(m.selected.is_empty(), "the menu press does not leak into the battle")
+	await tap(JOY_BUTTON_LEFT_STICK)
+	ok(m.hud.menu_open() and m.paused, "L3 opens the playbook")
+	await tap(JOY_BUTTON_A)
+	ok(not m.hud.menu_open() and m.battle.current_play(0) != null, "A calls the suggested play")
+	await tap(JOY_BUTTON_LEFT_STICK)
+	await tap(JOY_BUTTON_B)
+	ok(not m.hud.menu_open(), "B closes the playbook")
+	m.battle.end_play(0)
+	await tap(JOY_BUTTON_RIGHT_SHOULDER)
+	ok(m.selected == [0], "RB picks the first regiment")
+	var r: Regiment = m.battle.unit(0)
+	ok(m.focus == r.pos, "the view goes to it")
+	await tap(JOY_BUTTON_DPAD_DOWN)
+	ok(r.next_form == Formations.Form.COLUMN, "D-pad down forms column while paused")
+	await axis(JOY_AXIS_LEFT_Y, -1.0)
+	await wait(6)
+	await axis(JOY_AXIS_LEFT_Y, 0.0)
+	ok(m.focus.y < r.pos.y - 40.0, "left stick moves the view")
+	var to: Vector2 = m.focus
+	await press(JOY_BUTTON_A)
+	await axis(JOY_AXIS_LEFT_X, 1.0)
+	ok(m.focus == to, "the view holds still while setting the facing")
+	await axis(JOY_AXIS_LEFT_X, 0.0)
+	await press(JOY_BUTTON_A, false)
+	ok(r.order == Regiment.Order.MOVE and r.order_pos.distance_to(to) < 1.0, "A orders the move")
+	ok(absf(angle_difference(r.order_facing, 0.0)) < 0.1, "the stick set the facing east")
+	ok(m.hud._stamps.size() == 1 and m.hud._stamps[0].ok and m._acks.size() == 1, "the order is answered on the ground")
+	ok(m.waiting.has(0), "the screen says that an order waits for time to run")
+	var y := r.pos.y
+	await tap(JOY_BUTTON_Y)
+	ok(not m.paused, "Y resumes")
+	await axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	ok(m.speed_now() == 4, "RT runs fast")
+	var t0 := Time.get_ticks_msec()
+	while m.battle.time < 14.0 and Time.get_ticks_msec() - t0 < 30000:
+		await process_frame
+	await axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	ok(r.form == Formations.Form.COLUMN and r.pos.y < y - 5.0, "the regiment forms and marches")
+	await tap(JOY_BUTTON_Y)
+	var t: float = m.battle.time
+	await wait(5)
+	ok(m.battle.time == t, "Y pauses")
+	# Put an enemy under the reticle.
+	var foe: Regiment = m.battle.unit(9)
+	foe.pos = r.pos + Vector2(0, -200)
+	foe.seen = true
+	m.focus = foe.pos
+	await wait()
+	ok(m.hovered == foe, "the reticle finds the enemy")
+	await tap(JOY_BUTTON_A)
+	ok(r.order == Regiment.Order.ATTACK and r.order_target == 9, "A orders the attack")
+	await tap(JOY_BUTTON_X)
+	ok(r.order == Regiment.Order.CHARGE, "X orders the charge")
+	await axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	await tap(JOY_BUTTON_RIGHT_SHOULDER)
+	await axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	ok(m.selected.size() == 2, "LT adds a regiment")
+	await tap(JOY_BUTTON_B)
+	ok(m.selected.is_empty(), "B clears the pick")
+	await tap(JOY_BUTTON_BACK)
+	ok(m.selected.size() == 9, "View picks all")
+	await _finesse()
+	await tap(JOY_BUTTON_START)
+	ok(m.hud.menu_open() and SaveGame.exists(), "Menu opens and saves")
+	await tap(JOY_BUTTON_B)
+	ok(not m.hud.menu_open(), "B closes the menu")
+	var men: int = r.men
+	var pos: Vector2 = r.pos
+	m.queue_free()
+	await wait()
+	m = load("res://view/main.tscn").instantiate()
+	root.add_child(m)
+	await wait(5)
+	await tap(JOY_BUTTON_A)
+	ok(m.battle.unit(0).men == men and m.battle.unit(0).pos == pos, "Continue brings the battle back")
+	# Shake the whole enemy army.
+	for e in m.battle.units:
+		if e.side == 1:
+			e.morale = 0.0
+	m.paused = false
+	await wait(20)
+	ok(m.battle.winner == 0 and m.hud.menu_open(), "victory shows the result")
+	ok(not SaveGame.exists(), "a finished battle leaves no save")
+	await _fingers()
+	await _war()
+	await _map()
+	print("%d failed" % _failed)
+	quit(1 if _failed else 0)

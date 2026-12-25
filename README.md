@@ -1,1 +1,105 @@
-# AoA
+# The Age of Armies: prototype
+
+France fights Austria in 1809. The computer runs the Austrians. Lead two armies across the campaign map, lead one division through a short war, or fight a single battle. There are three battlefields: the Danube, the Piave in Italy and the Laber in Bavaria. The engagements are invented. The setting is 1809.
+
+## Play on Steam Deck
+
+1. Copy `age_of_armies.x86_64` to the Deck in Desktop Mode.
+2. Right-click it, open Properties, and allow it to run as a program.
+3. In Steam, choose Add a Non-Steam Game and pick the file.
+4. Return to Gaming Mode and start it. Use the Gamepad layout. Do not force Proton.
+
+## The campaign
+
+- You lead two French armies and three German divisions. Five Austrian corps oppose you. One turn is a week.
+- Point at a town and press A to march there. The panel says what the march means before you press.
+- An army marches one road a week. It can force a second march, but men fall out and the rest are tired.
+- Marching into an enemy army starts a battle. Lead it yourself, or leave it to the general. If you are attacked, you may also fall back.
+- Wagons bring food and recruits along the blue roads. They reach four roads from a depot. An army that stays put can build a new depot.
+- An army without wagons loses men and heart.
+- Events ask you to choose. Every choice shows its price. Your battles and reforms start some of them.
+- **Reforms** change how your regiments fight. A decree costs will and takes weeks. Then each army stays a week in a supplied town to drill it. Austria reforms too, mostly after defeats.
+- **Ground** decides battles. Signs on the map show heights, mountain valleys and river crossings. The army that holds a town gets that ground in the battle.
+- **History** pages tell what really happened at each town, with words from people of the time.
+- The Emperor sends **orders**. Each one earns a lasting reward and opens the next. Promise a date for more glory, or refuse and pay.
+- **Courts** shows the kings of Bavaria, Württemberg and Saxony. Each king trusts you more or less, and the screen says why. Promise land, set the levy, ask the Emperor to write, or threaten. A king who loses trust holds his division back. If trust stays very low for weeks, he signs with Austria and his division fights you.
+- Each nation fights in its own way. A steady Austrian column throws back horse. French regiments change formation faster, but green ones shake sooner.
+- Break Austria's will to fight before the truce at the end of July. Vienna counts most.
+
+| On the map | Controller | Keyboard and mouse | Touch |
+|---|---|---|---|
+| Point at a town | Left stick or D-pad | Mouse, or arrow keys | Tap |
+| Pick an army, march, attack | A | Click | Tap the town again |
+| Next army | LB / RB | Z / X | Tap the army |
+| Camp | X | C | Camp button |
+| Build a depot | LT | Shift | Depot button |
+| End the week | Y | Space | End week button |
+
+## The short war
+
+- Choose a general. Each one brings his own division and two small advantages.
+- The first army to win three battles wins the war.
+- Losses, experience, colonels and battle honors stay with your regiments.
+- In camp, share out recruits. They fill the ranks, but they are raw, so the regiment loses some experience.
+- You can rest two weeks once in each camp. More recruits arrive and wounded colonels heal. The Austrians grow stronger too.
+- You can leave a battle from the menu. It counts as a defeat, and it saves the men you still have.
+
+## Fire
+
+Regiments fire by themselves at enemies in range, in front of them and in clear view. **Hold fire** makes them load and wait. A volley saved for close range hits harder. An order to attack ends the wait.
+
+## Rivers and key ground
+
+- A deep river stops everyone. Cross at a bridge or a ford. A stream can be waded, but it slows men and breaks their order. Guns need a bridge or a ford.
+- Flags mark key ground. The army that stands there alone takes it. An army breaks sooner when the enemy holds more of it.
+- An army that holds all of it for five minutes wins.
+
+## Controls
+
+| Do this | Controller | Keyboard and mouse |
+|---|---|---|
+| Move the view | Left stick | W A S D |
+| Turn and zoom | Right stick | Q E, wheel |
+| Pick a regiment | A, or LB / RB | Left click, or Z / X |
+| Pick several | Hold LT | Hold Shift |
+| Pick all of one kind | Double-tap A on one | Double-click |
+| Pick a group | LT + D-pad | Shift + 1 2 3 4 |
+| Save a group | LT + hold D-pad | Shift + hold 1 2 3 4 |
+| Pick all | View button | Tab |
+| Move | A on the ground | Right click |
+| Hurry | Double-tap A | Double right click |
+| Add a second march | Hold LT, then A | Shift + right click |
+| Draw the line | Hold A. Left stick turns it, right stick widens it | Hold right click and drag |
+| Attack | A on an enemy | Right click an enemy |
+| Charge | X on an enemy | C on an enemy |
+| Halt | X on the ground | C on the ground |
+| Hold fire, or fire at will | Hold LT, then X | H |
+| Formations | D-pad | 1 2 3 4 |
+| Dispositions | L3 (press the left stick) | B |
+| Reforms, on the map | L3 | B |
+| Orders from the Emperor, on the map | View | Tab |
+| History of a town, on the map | R3 | F |
+| The German courts, on the map | RT | G |
+| Pause | Y | Space |
+| Fast time | Hold RT | Hold G |
+
+Touch: tap a regiment, then tap the ground or an enemy. Drag to move the view. Pinch to zoom.
+
+## Work on it
+
+Built with Godot 4.7.2, standard build. No add-ons.
+
+    godot --headless --import                            # once, after a fresh copy
+    godot --headless -s tests/run_tests.gd               # simulation tests
+    xvfb-run godot -s tests/play_test.gd                 # plays the game with controller events
+    godot --headless -s tools/balance.gd -- 1 8          # AI against AI, seeds 1 to 8
+    FIELD=laber_1809 PLAY=storm godot --headless -s tools/balance.gd -- 1 1 idle   # one French disposition on one field
+    godot --headless -s tools/campaign_balance.gd -- 1 40 # whole campaigns, AI against AI
+    godot --headless --export-release "Steam Deck (Linux)"
+    godot --headless --export-release "Web" && web/pack.sh
+
+See `docs/architecture.md` for the design decisions, and `docs/campaign.md` for the map, `docs/reforms.md` for reforms and nations, `docs/orders.md` for the Emperor's orders, `docs/ground.md` for the ground, `docs/confederation.md` for the German courts, and `docs/history.md` for the sources of the history pages.
+
+## Credits
+
+Map data: Natural Earth (public domain). Heights: Terrain Tiles by Mapzen and Tilezen. Europe terrain data produced using Copernicus data and information funded by the European Union - EU-DEM layers. Austria terrain data © offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich. Global ETOPO1 terrain data U.S. National Oceanic and Atmospheric Administration. Global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey. Fonts: Alegreya and Alegreya Sans, SIL Open Font License.
