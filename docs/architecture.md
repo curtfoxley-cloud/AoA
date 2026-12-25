@@ -82,6 +82,8 @@ The game has two campaigns, and one war is on the table at a time. `Wars` holds 
 
 `Division` holds a general and his regiments. `War` (the short war) and `CampaignArmy` build on it, so camp, recruits, colonels and battle reports work the same in both. See `docs/campaign.md`.
 
+National character sits in one file, `sim/temper.gd`: the gauge of each state, its acts and its word of command. Weapons and drill sit in `sim/nations.gd`. See `character.md`.
+
 ## 6. Controller input
 
 The Steam Deck controller comes first. A control ships only if it works on the pad with one or two thumbs. Mouse and touch then get their own version of it.

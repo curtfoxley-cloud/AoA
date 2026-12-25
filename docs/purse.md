@@ -12,8 +12,8 @@ The purse buys regiments, recruits and time. It has no sliders.
 
 - Five regiments are for hire. Each has a price at once (the levy) and a weekly pay. A contract runs for 8 weeks.
 - A hired regiment needs a week on the road. An army can take in two.
-- Each dead man costs 50 guilders. For every second one the landgrave sends a new man.
-- If the pay does not come, the regiment loses heart: losses shake it 18% more. After two unpaid weeks it goes home. The landgrave adds the unpaid sum to his next price.
+- Each dead man costs 50 guilders. For every second one the regent sends a new man.
+- If the pay does not come, the regiment loses heart: losses shake it 18% more. After two unpaid weeks it goes home. The regent adds the unpaid sum to his next price.
 - A regiment that went home keeps its name, men and experience. It can be hired again.
 
 On record: about 6,000 Hessians served Britain in this war, 6,000 more were rented to Bavaria in 1744, a secret clause kept the two groups apart, and a dead man cost 36 florins ([Hessian troops in 18th-century wars](https://warhistory.org/article/hessen-troops-in-mid-18th-century-wars?amp=0)).

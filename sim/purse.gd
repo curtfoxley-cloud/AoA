@@ -33,8 +33,8 @@ const RECRUITS := [70, 300]   # price, men
 const CORPS := {
 	"mansbach": {"name": "Mansbach", "arm": 0, "uniform": "hk_line", "xp": 0.72, "levy": 45, "pay": 8, "text": "It fought almost to the last man at Rocoux in 1746. New men now carry its name."},
 	"donop": {"name": "Donop", "arm": 0, "uniform": "hk_line", "xp": 0.66, "levy": 40, "pay": 7, "text": "Tall men, tight coats and three shots a minute."},
-	"maximilian": {"name": "Prinz Maximilian", "arm": 0, "uniform": "hk_line", "xp": 0.62, "levy": 36, "pay": 7, "text": "The landgrave gave it to his brother, and watches how it is used."},
-	"grenadiers": {"name": "Hessian Grenadiers", "arm": 0, "uniform": "hk_line", "xp": 0.80, "levy": 60, "pay": 11, "text": "The best men of every regiment. The landgrave asks a high price, and gets it."},
+	"maximilian": {"name": "Prinz Maximilian", "arm": 0, "uniform": "hk_line", "xp": 0.62, "levy": 36, "pay": 7, "text": "The regent gave it to his brother, and watches how it is used."},
+	"grenadiers": {"name": "Hessian Grenadiers", "arm": 0, "uniform": "hk_line", "xp": 0.80, "levy": 60, "pay": 11, "text": "The best men of every regiment. The regent asks a high price, and gets it."},
 	"dragoons": {"name": "Prinz Friedrich Dragoons", "arm": 2, "uniform": "hk_heavy", "xp": 0.66, "levy": 55, "pay": 11, "text": "Heavy men on heavy horses. They eat a great deal."},
 }
 const SUMS := [100, 200]      # what one can ask for in Frankfurt
@@ -47,9 +47,9 @@ static func begin(c: Campaign) -> void:
 # --- The sums ---------------------------------------------------------------
 
 static func income(c: Campaign) -> int:
-	var n := GRANT
+	var n := GRANT + Temper.taxes(c)
 	for t in Campaign.TOWNS:
-		if c.owner[t] == 1:
+		if c.owner[t] == 1 and not t in c.drowned:
 			n += Campaign.TOWNS[t].get("tax", 0)
 	return n
 
@@ -74,13 +74,14 @@ static func part(loan: Dictionary) -> int:
 
 ## Interest for the whole loan, in a hundred.
 static func interest(c: Campaign) -> int:
-	return 10 if c.purse.credit >= 70.0 else (15 if c.purse.credit >= 50.0 else 25)
+	var n := 10 if c.purse.credit >= 70.0 else (15 if c.purse.credit >= 50.0 else 25)
+	return n - (n + 2) / 3 if Temper.has(c, "republic") == 1 and Temper.level(c, 1) <= -4.0 else n
 
 
 # --- Hired regiments --------------------------------------------------------
 
 static func levy(c: Campaign, id: String) -> int:
-	# A landgrave who was left unpaid asks for his money first.
+	# A regent who was left unpaid asks for his money first.
 	return CORPS[id].levy + c.purse.arrears
 
 
@@ -288,7 +289,7 @@ static func _pay_hesse(c: Campaign) -> void:
 			h.late += 1
 			r.sulks = true
 			c._tell("%s was not paid. %s" % [CORPS[h.id].name, "It will wait one more week." if h.late < PATIENCE else "It packs its wagons."], c.armies[h.army].at)
-		# Blood money for the men who did not come back. The landgrave sends a man for every second one.
+		# Blood money for the men who did not come back. The regent sends a man for every second one.
 		var dead: int = r.lost - h.seen
 		var price := ceili(dead * BLOOD)
 		if dead > 0 and c.purse.gold >= price:

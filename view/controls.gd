@@ -20,7 +20,7 @@ const KEYS := {
 	"menu": KEY_ESCAPE, "select_all": KEY_TAB, "find": KEY_F, "plays": KEY_B,
 	"left": KEY_A, "right": KEY_D, "up": KEY_W, "down": KEY_S,
 	"turn_left": KEY_Q, "turn_right": KEY_E, "zoom_in": KEY_R, "zoom_out": KEY_V,
-	"add": KEY_SHIFT, "fast": KEY_G, "hold_fire": KEY_H,
+	"add": KEY_SHIFT, "fast": KEY_G, "hold_fire": KEY_H, "cry": KEY_T,
 }
 const AXES := {
 	"left": [JOY_AXIS_LEFT_X, -1.0], "right": [JOY_AXIS_LEFT_X, 1.0],
@@ -32,7 +32,7 @@ const AXES := {
 const PROMPT := {
 	"act": ["A", "Enter"], "back": ["B", "Bksp"], "charge": ["X", "C"], "pause": ["Y", "Space"],
 	"form_1": ["↑", "1"], "form_2": ["↓", "2"], "form_3": ["→", "3"], "form_4": ["←", "4"],
-	"menu": ["☰", "Esc"], "fast": ["RT", "G"], "plays": ["L3", "B"], "find": ["R3", "F"], "select_all": ["View", "Tab"], "add": ["LT", "Shift"], "hold_fire": ["LT+X", "H"],
+	"menu": ["☰", "Esc"], "fast": ["RT", "G"], "plays": ["L3", "B"], "find": ["R3", "F"], "select_all": ["View", "Tab"], "add": ["LT", "Shift"], "hold_fire": ["LT+X", "H"], "cry": ["LT+Y", "T"], "zoom_in": ["RS ↑", "R"],
 }
 
 

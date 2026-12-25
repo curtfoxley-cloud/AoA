@@ -44,7 +44,7 @@ func setup(m: Node3D) -> void:
 	_cmds.grow_vertical = GROW_DIRECTION_BEGIN
 	_cmds.offset_bottom = -108
 	add_child(_cmds)
-	for c in ["form_1", "form_2", "form_3", "form_4", "charge", "halt", "fire", "clear", "add", "plays", "pause", "speed", "menu"]:
+	for c in ["form_1", "form_2", "form_3", "form_4", "charge", "halt", "fire", "clear", "add", "cry", "plays", "pause", "speed", "menu"]:
 		var b := Button.new()
 		b.focus_mode = FOCUS_NONE
 		b.custom_minimum_size = Vector2(0, 44)
@@ -287,7 +287,7 @@ func open_plays(ids: Array, suggested: String, current: String, who: String) -> 
 
 ## The Emperor's orders: three roads side by side, each read from the top down.
 func open_orders(c: Campaign, focus_on := "") -> void:
-	open_menu("Orders from the Emperor", ["Do the deed and the reward is yours, early or late. Promise a date, and you stake your will to fight on it. Your will: %d." % ceili(c.will[c.player])], [["campaign:map", "Back to the map"]])
+	open_menu(Orders.DESK[Wars.id].title, ["Do the deed and the reward is yours, early or late. Promise a date, and you stake your will to fight on it. Your will: %d." % ceili(c.will[c.player])], [["campaign:map", "Back to the map"]])
 	_menu_box.add_theme_constant_override("separation", 6)
 	(_menu_box.get_child(1) as Label).custom_minimum_size.x = 1160
 	var grid := GridContainer.new()
@@ -296,7 +296,7 @@ func open_orders(c: Campaign, focus_on := "") -> void:
 	grid.add_theme_constant_override("v_separation", 8)
 	for road in 3:
 		var t := Label.new()
-		t.text = Orders.ROADS[c.player][road]
+		t.text = Orders.ROADS[Wars.id][c.player][road]
 		t.add_theme_font_override("font", title_font)
 		t.add_theme_font_size_override("font_size", 24)
 		grid.add_child(t)
@@ -408,6 +408,49 @@ func open_purse(c: Campaign, focus_on := "") -> void:
 		_menu_box.add_child(row)
 		_menu_box.move_child(row, at + 1)
 		at += 2
+	back_choice = "campaign:map"
+	first.grab_focus.call_deferred()
+
+
+## The character of a state: its gauge, what it can and cannot do, and three things to do about it.
+func open_nation(c: Campaign, focus_on := "", town := "") -> void:
+	var side := c.player
+	var n := Temper.of(c, side)
+	var foe := Temper.of(c, 1 - side)
+	open_menu(n.name, [n.line, "%s Now: %s" % [n.moves, Temper.word(c, side)]] + (["%s: %s." % [foe.name + ", " + foe.gauge.to_lower(), "%.1f. %s" % [Temper.level(c, 1 - side), Temper.word(c, 1 - side).trim_suffix(".")]]] if not foe.is_empty() else []),
+		[["campaign:map", "Back to the map"], ["campaign:nations", "How each nation fights"], ["campaign:history", "What led to this war"]])
+	_menu_box.add_theme_constant_override("separation", 8)
+	for i in range(1, _menu_box.get_child_count()):
+		if _menu_box.get_child(i) is Label:
+			(_menu_box.get_child(i) as Label).custom_minimum_size.x = 1160
+	var gauge := TemperGauge.new(c, side, title_font)
+	_menu_box.add_child(gauge)
+	_menu_box.move_child(gauge, 1)
+	var at := 4 if foe.is_empty() else 5
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	for t in n.traits:
+		var card := PurseCard.new(t[0], [[t[1], Palette.INK]], ["Strength" if t[2] else "Limit", Palette.GOOD.darkened(0.4) if t[2] else Palette.BAD.darkened(0.2)], title_font, 228, 176)
+		card.focus_mode = FOCUS_NONE
+		card.mouse_filter = MOUSE_FILTER_IGNORE
+		row.add_child(card)
+	_menu_box.add_child(row)
+	_menu_box.move_child(row, at)
+	var acts := HBoxContainer.new()
+	acts.add_theme_constant_override("separation", 8)
+	var first: Button = null
+	for id in n.acts:
+		var a: Dictionary = n.acts[id]
+		var why := Temper.block(c, side, id)
+		var price := "Costs %s %s" % [str(a.cost).trim_suffix(".0"), n.gauge.to_lower()] if a.has("cost") else "Do it now"
+		var card := PurseCard.new(a.name, [[a.text, Palette.INK]], [why if why != "" else price, Palette.INK_SOFT if why != "" else Palette.FRANCE], title_font, 385, 132, -1, why == "")
+		card.pressed.connect(func(): menu_choice.emit("campaign:act:" + id))
+		_live(card)
+		acts.add_child(card)
+		if first == null or id == focus_on:
+			first = card
+	_menu_box.add_child(acts)
+	_menu_box.move_child(acts, at + 1)
 	back_choice = "campaign:map"
 	first.grab_focus.call_deferred()
 
@@ -572,6 +615,10 @@ func _refresh_buttons() -> void:
 	_buttons.fire.visible = not shooters.is_empty()
 	_buttons.fire.text = _label("hold_fire", "Fire at will" if main.all_quiet() else "Hold fire")
 	_buttons.fire.modulate = Color(1.35, 1.2, 0.8) if main.all_quiet() else Color.WHITE
+	var b: Battle = main.battle
+	_buttons.cry.visible = b.cries[b.player] > 0
+	_buttons.cry.disabled = not b.can_cry(b.player)
+	_buttons.cry.text = _label("cry", Temper.CRIES[Temper.voice(b, b.player)].name)
 	_buttons.plays.text = _label("plays", Playbook.MANY)
 	_buttons.pause.text = _label("pause", "Resume" if main.paused else "Pause")
 	# Orders given while time stands still wait for this button, so it pulses.

@@ -36,6 +36,8 @@ How it plays:
 - Its strength is fortresses, money and allies. Its weakness is a slow decline after 1713, which the player can fight.
 - Its provinces must agree. A reform that one wants, another blocks.
 
+What it has now: see `character.md` for the water, the regents and the House of Orange.
+
 ## What the campaign needs for these three
 
 - Contracts for hired regiments: a price, a term, and what happens when the money stops. Regiments already last from battle to battle, so a hired one keeps its name, men and experience.

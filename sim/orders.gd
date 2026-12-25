@@ -17,7 +17,10 @@ extends RefCounted
 ##   fx      effects at once, as in CampaignEvents.apply()
 ## docs/orders.md says what each one rests on.
 
-const ROADS := [["The road to Vienna", "The war in Italy", "The army"], ["The war in Germany", "Italy and the Tyrol", "The army"]]
+const ROADS := {"1809": [["The road to Vienna", "The war in Italy", "The army"], ["The war in Germany", "Italy and the Tyrol", "The army"]],
+	"1747": [[], ["The rivers", "The purse", "The House of Orange"]]}
+## Who gives the orders: {title, by}.
+const DESK := {"1809": {"title": "Orders from the Emperor", "by": "the Emperor"}, "1747": {"title": "Instructions from The Hague", "by": "The Hague"}}
 const REFUSE := 4.0           # will lost by refusing
 const KEPT := [2.0, 7.0]      # will gained by a promise kept: the Emperor's date, or sooner
 const BROKEN := [3.0, 8.0]
@@ -125,6 +128,52 @@ const LIST := {
 		"text": "My grandmother founded an order for brave officers. I would like to give some of it away.",
 		"reward": {"name": "The grenadiers", "text": "Your most honored regiment becomes a regiment of grenadiers. It hits 10% harder, and losses shake it 12% less.",
 			"fx": {"guard": true}}},
+
+	# --- The Dutch Republic, 1747. The words are invented. ---
+	"nl_door": {"war": "1747", "side": 1, "road": 0, "name": "The door of Zeeland", "weeks": 4, "goal": {"hold": ["sluis", "hulst"], "until": 4}, "ask": "Hold Sluis and Hulst for four weeks.",
+		"text": "Zeeland looks across the water and counts French tents. While our flag flies at Sluis, Zeeland sleeps.",
+		"reward": {"name": "The pilots of the Scheldt", "text": "Men who know every sandbank lead the columns. All regiments march 3% faster.",
+			"who": -1, "arms": [0, 1, 2, 3, 4], "boons": {"march": 1.03}, "power": 1.01}},
+	"nl_water": {"war": "1747", "side": 1, "road": 0, "name": "Our oldest ally", "weeks": 6, "goal": {"drowned": 2}, "ask": "Flood two of your towns.",
+		"text": "In 1672 we lost every battle and kept the country. The water did it. Ask the water again.",
+		"reward": {"name": "Coehoorn's pupils", "text": "The engineers bring their little mortars. Batteries fire 8% faster.",
+			"who": -1, "arms": [4], "boons": {"load": 1.08}, "power": 1.05}},
+	"nl_antwerp": {"war": "1747", "side": 1, "road": 0, "name": "The Scheldt stays shut", "weeks": 7, "goal": {"towns": ["antwerp"]}, "ask": "Take Antwerp.",
+		"text": "No sea ship has traded at Antwerp for a hundred years, because we do not allow it. The French might.",
+		"reward": {"name": "Amsterdam is grateful", "text": "The merchants pay 90,000 guilders. France loses 5 will.",
+			"fx": {"gold": 90, "foe_will": -5}}},
+	"nl_barrier": {"war": "1747", "side": 1, "road": 0, "name": "The Barrier", "weeks": 6, "goal": {"towns": ["namur"]}, "ask": "Take Namur.",
+		"text": "By treaty our garrisons stood in Namur, so that the war would happen there and not here. I would like the war back where it belongs.",
+		"reward": {"name": "The Barrier stands again", "text": "The Republic gains 8 will. Losses shake every regiment 4% less.",
+			"who": -1, "arms": [0, 1, 2, 3, 4], "boons": {"nerve": 0.96}, "power": 1.03, "fx": {"will": 8}}},
+
+	"nl_hire": {"war": "1747", "side": 1, "road": 1, "name": "Other people's sons", "weeks": 3, "goal": {"hired": 2}, "ask": "Have two hired regiments with your armies.",
+		"text": "We have more money than men. In Kassel it is the other way round. Providence has arranged this.",
+		"reward": {"name": "An open ledger", "text": "Frankfurt sees that you pay on the day. Your credit rises by 12.", "fx": {"credit": 12}}},
+	"nl_credit": {"war": "1747", "side": 1, "road": 1, "name": "The word of a merchant", "weeks": 5, "goal": {"credit": 75}, "ask": "Bring your credit in Frankfurt to 75.",
+		"text": "A soldier's honor is his courage. Ours is the payment on the first of the month.",
+		"reward": {"name": "The Exchange smiles", "text": "Rich widows lend to the state. The purse gains 70,000 guilders.", "fx": {"gold": 70}}},
+	"nl_liege": {"war": "1747", "side": 1, "road": 1, "name": "The gunsmiths of Liège", "weeks": 6, "goal": {"towns": ["liege"]}, "ask": "Take Liège.",
+		"text": "Half the muskets in Europe are made in Liège. We have bought them for years. It would be cheaper to own the street.",
+		"reward": {"name": "Liège muskets", "text": "New barrels, all of one bore. The foot loads 6% faster.",
+			"who": -1, "arms": [0, 1], "boons": {"load": 1.06}, "power": 1.04}},
+	"nl_chest": {"war": "1747", "side": 1, "road": 1, "name": "A full chest", "weeks": 6, "goal": {"gold": 250}, "ask": "Have 250,000 guilders in the purse.",
+		"text": "Wars are won by the last guilder. Let it be ours.",
+		"reward": {"name": "The last guilder", "text": "Paris hears the sum and sits down. France loses 10 will.", "fx": {"foe_will": -10}}},
+
+	"nl_win": {"war": "1747", "side": 1, "road": 2, "name": "One good day", "weeks": 5, "goal": {"wins": 1}, "ask": "Win a battle.",
+		"text": "The people have hung out orange ribbons. They would like a reason.",
+		"reward": {"name": "Orange cockades", "text": "Every hat wears one. Losses shake the foot 4% less.",
+			"who": -1, "arms": [0, 1], "boons": {"nerve": 0.96}, "power": 1.03}},
+	"nl_prince": {"war": "1747", "side": 1, "road": 2, "name": "The Prince in the camp", "weeks": 6, "goal": {"tilt": 2}, "ask": "Bring the balance to 2 or more toward Orange.",
+		"text": "His Highness wishes to see the army. He has a new coat, and he has read about war.",
+		"reward": {"name": "He asked their names", "text": "Each victory gives the Republic 2 more will.", "state": {"glory": 2.0}}},
+	"nl_school": {"war": "1747", "side": 1, "road": 2, "name": "Thirty years of dust", "weeks": 5, "goal": {"drilled": 1}, "ask": "Have two armies drill the same reform.",
+		"text": "Our drill book was written under King William. He has been dead for forty-five years. So has the book.",
+		"reward": {"name": "The new drill book", "text": "Everybody turns the same way at last. An army can drill two reforms in one week.", "state": {"drill": 1.0}}},
+	"nl_guards": {"war": "1747", "side": 1, "road": 2, "name": "The Blue Guards", "weeks": 6, "goal": {"honors": 5}, "ask": "Your regiments hold five battle honors between them.",
+		"text": "Once the Dutch Guards walked through any army in Europe. Show me a regiment that still could.",
+		"reward": {"name": "Blue coats", "text": "Your most honored regiment joins the Guards. It hits 10% harder, and losses shake it 12% less.", "fx": {"guard": true}}},
 }
 
 
@@ -132,13 +181,15 @@ static func on(road: int, side := 0) -> Array:
 	return LIST.keys().filter(func(id): return Wars.fits(LIST[id]) and LIST[id].road == road and LIST[id].get("side", 0) == side)
 
 
+## Whether the war on the table has orders for the player.
+static func any(c: Campaign) -> bool:
+	return c.lead == "" and LIST.values().any(func(o): return Wars.fits(o))
+
+
 ## The order now open on a road, or "" once the road is done.
-## Whether the war on the table has orders at all.
-static func any() -> bool:
-	return LIST.values().any(func(o): return Wars.fits(o))
-
-
 static func open_on(c: Campaign, road: int) -> String:
+	if c.lead != "":
+		return ""
 	for id in on(road, c.player):
 		if not id in c.deeds and not id in c.refused:
 			return id
@@ -151,6 +202,8 @@ static func met(c: Campaign, id: String) -> bool:
 	var mine := c.own_armies(c.player)
 	if g.has("towns"):
 		return g.towns.all(func(t): return c.owner[t] == c.player)
+	if g.has("hold"):
+		return c.week >= g.until and g.hold.all(func(t): return c.owner[t] == c.player)
 	if g.has("wins_with"):
 		return c.owner[g.wins_with] == 0 and mine.any(func(a): return a.fight.get("won", false) and a.fight.week >= c.week - 1 and a.fight.get("holding", false))
 	if g.has("stood"):
@@ -168,6 +221,16 @@ static func progress(c: Campaign, id: String) -> Array:
 		return [g.towns.filter(func(t): return c.owner[t] == c.player).size(), g.towns.size()]
 	if g.has("wins"):
 		return [mine.reduce(func(n, a): return n + a.wins, 0), g.wins]
+	if g.has("drowned"):
+		return [c.drowned.size(), g.drowned]
+	if g.has("hired"):
+		return [c.purse.get("hired", []).filter(func(h): return h.here).size(), g.hired]
+	if g.has("credit"):
+		return [int(c.purse.get("credit", 0)), g.credit]
+	if g.has("gold"):
+		return [c.purse.get("gold", 0), g.gold]
+	if g.has("tilt"):
+		return [int(Temper.level(c, c.player)), g.tilt]
 	if g.has("drilled"):
 		return [Reforms.LIST.keys().filter(func(r): return mine.filter(func(a): return r in a.reforms).size() > 1).size(), g.drilled]
 	if g.has("honors"):

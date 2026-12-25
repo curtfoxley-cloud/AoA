@@ -463,6 +463,16 @@ func _map() -> void:
 	await axis(JOY_AXIS_LEFT_X, 1.0)
 	await axis(JOY_AXIS_LEFT_X, 0.0)
 	ok(m.map.spot == "treviso", "the stick moves the pointer too: %s" % m.map.spot)
+	# What France is like: right stick up, then a bulletin.
+	var paris: float = c.will[0]
+	c.temper[0] = 4.0
+	c.will[0] = 60.0
+	await axis(JOY_AXIS_RIGHT_Y, -1.0)
+	await axis(JOY_AXIS_RIGHT_Y, 0.0)
+	ok(m.hud.menu_open() and m.hud.back_choice == "campaign:map", "right stick up opens the page of the nation")
+	await tap(JOY_BUTTON_A)
+	ok(not m.hud.menu_open() and c.will[0] > 60.0 and c.temper[0] == 2.0, "A prints a bulletin, and the map is back")
+	c.will[0] = paris
 	# An order from the Emperor: View, the first order, "Promise it sooner".
 	await tap(JOY_BUTTON_BACK)
 	ok(m.hud.menu_open() and m.hud.back_choice == "campaign:map", "View opens the orders")
@@ -662,6 +672,11 @@ func _go() -> void:
 	ok(m.selected.is_empty(), "B clears the pick")
 	await tap(JOY_BUTTON_BACK)
 	ok(m.selected.size() == 9, "View picks all")
+	var was: bool = m.paused
+	await axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	await tap(JOY_BUTTON_Y)
+	await axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	ok(m.battle.cries[0] == 1 and m.paused == was, "LT and Y give the nation's command, and do not touch the clock")
 	await _finesse()
 	await tap(JOY_BUTTON_START)
 	ok(m.hud.menu_open() and SaveGame.exists(), "Menu opens and saves")

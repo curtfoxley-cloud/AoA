@@ -18,6 +18,10 @@ var wins := 0
 var nation := {}              # boons from the head of state
 var deeds: Array = []          # the orders carried out. Campaign fills it in.
 var number := 0               # place among the armies
+var dug := 0                  # weeks an Austrian corps has dug in here. See Temper.
+var lives := 0                # weeks a French army has lived off the land
+var spirit := {}              # boons from the temper of its state
+var heart := 1.0              # the same, as an estimate
 var fight := {}               # its last battle: {week, won}
 const ALLY_MEN := 0.68        # size of a German regiment against a French one
 var reforms: Array = []       # reforms this army has drilled. See Reforms.
@@ -63,6 +67,20 @@ func raise_1747(id: String) -> void:
 			regiments[-1].colonel = {}
 
 
+## The army of Hesse-Kassel, from Landgrave.
+func raise_kassel() -> void:
+	var g := Army1747.HESSIAN
+	house = 3
+	state = "hk"
+	general = {"id": "frederick", "name": g.name, "text": g.text, "traits": [[g.trait[0], g.trait[1], g.boons]], "horse_boons": {}}
+	recruits = 100
+	for id in Landgrave.CORPS:
+		var k: Dictionary = Landgrave.CORPS[id]
+		_raise(k.name, k.arm, k.uniform, k.xp)
+		regiments[-1].kassel = id
+		regiments[-1].house = 3
+
+
 ## A division of the Confederation: the arms of a French one, with fewer men in each regiment.
 func raise_ally(court_id: String) -> void:
 	court = court_id
@@ -79,7 +97,7 @@ func raise_ally(court_id: String) -> void:
 
 
 func boons(r: Dictionary, with_colonel := true) -> Dictionary:
-	return Leaders.join(Orders.boons(deeds, number, r.arm), Leaders.join(Leaders.join(Leaders.join(super(r, with_colonel), nation), Reforms.boons(reforms, r.arm)), Leaders.join(r.get("marks", {}), Purse.boons(r))))
+	return Leaders.join(spirit, Leaders.join(Orders.boons(deeds, number, r.arm), Leaders.join(Leaders.join(Leaders.join(super(r, with_colonel), nation), Reforms.boons(reforms + r.get("school", []), r.arm)), Leaders.join(r.get("marks", {}), Purse.boons(r)))))
 
 
 func men() -> int:
@@ -94,9 +112,9 @@ func strength() -> float:
 func power() -> float:
 	var p := 0.0
 	for r in regiments:
-		if r.men >= r.full * LEAST:
-			p += r.men * [1.0, 1.0, 1.7, 1.4, 4.0][r.arm] * (0.55 + 0.75 * r.xp) * Reforms.power(reforms, r.arm) * Orders.power(deeds, number, r.arm)
-	return p * (1.0 - gloom() * 0.008)
+		if r.men >= r.full * LEAST and not r.get("out", false):
+			p += r.men * [1.0, 1.0, 1.7, 1.4, 4.0][r.arm] * (0.55 + 0.75 * r.xp) * Reforms.power(reforms + r.get("school", []), r.arm) * Orders.power(deeds, number, r.arm)
+	return p * heart * (1.0 - gloom() * 0.008)
 
 
 ## Morale lost before a battle to hunger and hard marches.
@@ -130,7 +148,7 @@ func rebuild() -> void:
 func rough_battle(share: float, won: bool, honor: String) -> Array:
 	var rows := []
 	for r in regiments:
-		if r.men < r.full * LEAST:
+		if r.men < r.full * LEAST or r.get("out", false):
 			tally(r, {}, won, honor)
 			continue
 		var part := clampf(share * rng.randf_range(0.5, 1.5), 0.02, 0.8)
@@ -143,7 +161,7 @@ func rough_battle(share: float, won: bool, honor: String) -> Array:
 	return rows
 
 
-const KEEP := ["house", "state", "court", "arrives", "general", "regiments", "recruits", "side", "title", "at", "home", "steps", "tired", "hungry", "foraged", "away", "wins", "nation", "reforms", "raw", "fight"]
+const KEEP := ["dug", "lives", "spirit", "heart", "house", "state", "court", "arrives", "general", "regiments", "recruits", "side", "title", "at", "home", "steps", "tired", "hungry", "foraged", "away", "wins", "nation", "reforms", "raw", "fight"]
 
 
 func to_dict() -> Dictionary:

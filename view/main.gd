@@ -21,6 +21,7 @@ const HELP := [
 	["Halt", "X on the ground", "C on the ground"],
 	["Hold fire, or fire at will", "Hold LT, then X", "H"],
 	["Formations", "D-pad", "1 2 3 4"],
+	["Your nation's command", "Hold LT, then Y", "T"],
 	[Playbook.MANY, "L3 (press left stick)", "B"],
 	["Pause", "Y", "Space"],
 	["Fast time", "Hold RT", "Hold G"],
@@ -540,6 +541,8 @@ func _map_wants(what: String) -> void:
 			hud.open_orders(campaign)
 		"courts":
 			hud.open_courts(campaign)
+		"nation":
+			hud.open_nation(campaign)
 		"purse":
 			hud.open_purse(campaign)
 		"history":
@@ -583,7 +586,7 @@ func _order_sheet(id: String) -> void:
 		for how in 2:
 			var due := campaign.week + Orders.weeks(id, how)
 			c.append(["campaign:answer_order:%s:%d" % [id, how], ["Obey", "Promise it sooner"][how],
-				"By %s. Kept, %s gains %d will. Broken, it loses %d." % [campaign.date(due).trim_suffix(" 1809"), _land(), Orders.KEPT[how], Orders.BROKEN[how]]])
+				"By %s. Kept, %s gains %d will. Broken, it loses %d." % [campaign.date(due).trim_suffix(" %d" % Wars.now.year), _land(), Orders.KEPT[how], Orders.BROKEN[how]]])
 		c.append(["campaign:answer_order:%s:2" % id, "Refuse", "%s loses %d will. No reward, but the next order opens." % [_land(), Orders.REFUSE]])
 	elif s == "promised":
 		lines.append("You promised it by %s." % campaign.date(campaign.promises[id].due))
@@ -612,7 +615,7 @@ func _court_sheet(id: String) -> void:
 	for what in Courts.words(campaign, id):
 		var words: Array = {
 			"promise": ["Give it Ulm" if id == "wurttemberg" else "Promise it %s" % l.ask,
-				"Trust rises. Bavaria loses its own town and will not forget." if id == "wurttemberg" else "Trust rises now, and more when %s falls. If it has not fallen by %s, trust collapses." % [l.ask, campaign.date(campaign.week + l.weeks).trim_suffix(" 1809")]],
+				"Trust rises. Bavaria loses its own town and will not forget." if id == "wurttemberg" else "Trust rises now, and more when %s falls. If it has not fallen by %s, trust collapses." % [l.ask, campaign.date(campaign.week + l.weeks).trim_suffix(" %d" % Wars.now.year)]],
 			"letter": ["Ask the Emperor to write", "France loses %d will. Trust rises for some weeks." % Courts.LETTER_WILL],
 			"threat": ["Threaten it", "Trust rises for %d weeks, out of fear. After that it stays lower for good." % Courts.THREAT_WEEKS],
 			"offer": [Courts.OFFERS[id][0], Courts.OFFERS[id][1]],
@@ -691,6 +694,38 @@ func _purse_choice(part: PackedStringArray) -> void:
 	hud.open_purse(c, id)
 
 
+## One of the three things a state can do about itself.
+func _act_choice(id: String, town: String) -> void:
+	var a: Dictionary = Temper.of(campaign, campaign.player).acts[id]
+	var why := Temper.block(campaign, campaign.player, id)
+	if id == "sluices" and town == "" and why == "":
+		var list := []
+		for t in Temper.wet(campaign):
+			var there := campaign.army_at(t)
+			list.append(["campaign:act:sluices:" + t, "Flood the land at %s" % Campaign.TOWNS[t].name,
+				"It pays %d,000 guilders a week now, and nothing after this.%s" % [Campaign.TOWNS[t].get("tax", 0), " %s stands there." % there.who() if there else ""]])
+		list.append(["campaign:nation:sluices", "Back", ""])
+		hud.open_menu("Open the sluices", ["No French army can march into the town until the water falls. Your own can. Each town can be flooded once."], list, [], 0.0, true)
+		hud.back_choice = "campaign:nation:sluices"
+		return
+	if not Temper.act(campaign, campaign.player, id, town):
+		sound.play("drop")
+		hud.open_nation(campaign, id)
+		return
+	sound.play("order")
+	_save_campaign()
+	if campaign.result() >= 0:
+		_map_wants("over")
+		return
+	hud.close_menu()
+	map._color()
+	if town != "":
+		map.spot = town
+		map._say("The water rises at %s" % Campaign.TOWNS[town].name, town, true)
+	else:
+		map.answer_paper("Done: %s" % a.name.left(1).to_lower() + a.name.substr(1))
+
+
 func _hire_sheet(id: String) -> void:
 	var c := campaign
 	var k: Dictionary = Purse.CORPS[id]
@@ -710,7 +745,7 @@ func _hire_sheet(id: String) -> void:
 		else:
 			lines.append("You can renew when 3 weeks are left.")
 	else:
-		lines.append("The landgrave asks %d,000 guilders now and %d,000 each week, for %d weeks. He wants 50 guilders for each man who dies. He sends one new man for every two." % [Purse.levy(c, id), k.pay, Purse.TERM])
+		lines.append("The regent asks %d,000 guilders now and %d,000 each week, for %d weeks. He wants 50 guilders for each man who dies. He sends one new man for every two." % [Purse.levy(c, id), k.pay, Purse.TERM])
 		if c.purse.arrears > 0:
 			lines.append("The price holds %d,000 guilders that you still owe him." % c.purse.arrears)
 		if c.purse.gold < Purse.levy(c, id):
@@ -759,7 +794,7 @@ func _laurels() -> void:
 		var o: Dictionary = Orders.LIST[l[0]]
 		var next := Orders.open_on(campaign, o.road)
 		if l[1] == "broken":
-			hud.open_menu("A promise broken", ["You promised the Emperor: %s The day has passed. He has not written back." % o.ask, "The order still stands, and so does the reward."], [["campaign:map", "To the map"]], [], 0.4)
+			hud.open_menu("A promise broken", ["You promised %s: %s The day has passed. Nobody has written back." % [Orders.DESK[Wars.id].by, o.ask], "The order still stands, and so does the reward."], [["campaign:map", "To the map"]], [], 0.4)
 			sound.play("alarm")
 		else:
 			var word: String = {"kept": "You kept your word. %s gains %d will." % [_land(), Orders.KEPT[0]], "early": "You kept a bold promise. %s gains %d will." % [_land(), Orders.KEPT[1]], "done": "You did it without a promise."}[l[1]]
@@ -860,6 +895,10 @@ func _campaign_choice(part: PackedStringArray) -> void:
 				map.answer_paper("Decree signed: %s" % Reforms.LIST[id].name)
 			else:
 				hud.open_reforms(campaign, id)
+		"nation":
+			hud.open_nation(campaign, part[2] if part.size() > 2 else "")
+		"act":
+			_act_choice(part[2], part[3] if part.size() > 3 else "")
 		"courts":
 			hud.open_courts(campaign, part[2] if part.size() > 2 else "")
 		"court":
@@ -880,7 +919,7 @@ func _campaign_choice(part: PackedStringArray) -> void:
 				sound.play("order")
 				_save_campaign()
 				hud.close_menu()
-				map.answer_paper("Refused: %s" % Orders.LIST[id].name if how == 2 else "Promised by %s: %s" % [campaign.date(campaign.promises[id].due).trim_suffix(" 1809"), Orders.LIST[id].name])
+				map.answer_paper("Refused: %s" % Orders.LIST[id].name if how == 2 else "Promised by %s: %s" % [campaign.date(campaign.promises[id].due).trim_suffix(" %d" % Wars.now.year), Orders.LIST[id].name])
 		"nations":
 			hud.open_menu("How each nation fights", Nations.CHARACTER.filter(func(n): return Wars.fits(n)).map(func(n): return "%s. %s" % [n.name, n.text]) + Campaign.NATIONS.map(func(n): return "%s. %s" % [n.name, n.text]),
 				[["campaign:reforms", "Back"]])
@@ -1482,6 +1521,18 @@ func _command(what: String) -> void:
 				battle.order_halt(r)
 			if not selection().is_empty():
 				_answer(who, "halt", selection()[0].pos)
+		"cry":
+			var who := battle.order_cry(battle.player)
+			if who.is_empty():
+				sound.play("drop")
+				hud.say("They need a moment before the next command." if battle.cries[battle.player] > 0 else "They have given all they have.", Palette.WARN)
+			else:
+				# It answers at once, also while time is stopped.
+				var word: Dictionary = Temper.CRIES[Temper.voice(battle, battle.player)]
+				sound.play("order")
+				hud.say("%s %d regiments hear it. %s" % [word.name, who.size(), word.text], Palette.FRANCE)
+				for r in who:
+					_flash(r.pos, r.facing, Vector2(70, 34), Palette.FRANCE)
 		"fire":
 			var quiet := not all_quiet()
 			var who := shooters().filter(func(r): return battle.order_hold_fire(r, quiet))
@@ -1595,6 +1646,8 @@ func _unhandled_input(e: InputEvent) -> void:
 			sound.play("drop")
 		else:
 			_drop()
+	elif e.is_action_pressed("cry") or (e.is_action_pressed("pause") and e is InputEventJoypadButton and adding()):
+		_command("cry")
 	elif e.is_action_pressed("hold_fire") or (e.is_action_pressed("charge") and e is InputEventJoypadButton and adding()):
 		_command("fire")
 	elif e.is_action_pressed("charge"):
@@ -1793,6 +1846,10 @@ func _hear() -> void:
 		if ours and e.type in ["waver", "rout", "destroyed", "swim"]:
 			_news_at = r.pos
 		match e.type:
+			"cry":
+				if e.side != battle.player:
+					hud.say("The %s shout: %s" % [Campaign.MEN[e.side], Temper.CRIES[Temper.voice(battle, e.side)].name], Palette.BAD)
+					sound.play("alarm")
 			"volley":
 				troops.volley(e)
 				sound.play("cannon" if r.is_artillery() else "volley", far)

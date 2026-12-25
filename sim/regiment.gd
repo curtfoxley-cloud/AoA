@@ -21,6 +21,9 @@ var boons := {}           # small effects of its leaders. See Leaders.
 var plain_boons := {}     # the same without the colonel, for when the colonel falls
 var colonel := ""         # empty if nobody with a name leads it
 var character := ""       # the colonel's trait, in words
+var cry := {}             # what the word of command does to it now. See Temper.CRIES.
+var cry_until := 0.0
+var cry_after := {}       # and what follows, for the same time again
 var fate := 0             # of the colonel: 0 in command, 1 wounded, 2 killed
 
 var pos := Vector2.ZERO
@@ -92,7 +95,7 @@ func right() -> Vector2:
 
 
 func boon(what: String) -> float:
-	return boons.get(what, 1.0) * Nations.boon(Nations.of(uniform), arm, what)
+	return boons.get(what, 1.0) * cry.get(what, 1.0) * Nations.boon(Nations.of(uniform), arm, what)
 
 
 ## True for a boon that gives an ability, not a percentage: "open", "mass" and "guns".

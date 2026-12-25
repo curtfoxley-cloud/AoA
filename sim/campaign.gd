@@ -20,7 +20,7 @@ const DRAFT := 3.4            # recruits a week for each point of worth held
 const STRAGGLERS := 0.04      # men lost on a forced march
 const TOWN_WILL := 0.7       # will lost for each point of worth when a town falls
 const STEEP := 6.0            # how fast an edge in strength turns into a sure win. Set from tools/campaign_odds.gd.
-const SKILL := [1.10, 1.0]     # Men for men, the French win more test battles. tools/campaign_odds.gd measured about 1.3.
+const SKILL := {"1809": [1.20, 1.0], "1747": [1.10, 1.0]}     # Men for men, the French win more test battles. See tools/campaign_odds.gd.
                                # The lower number keeps the war even, and the odds on the map a little cautious for France.
 const ARRIVES := {"will": 10.0, "recruits": 900}     # what Napoleon brings in the second week, if the player leads Austria
 const TRUCE := 40.0           # Austria gives in at the truce if its will is below this
@@ -29,6 +29,7 @@ const SMALL_CORPS := 0.62      # the two corps from Bohemia, which face the Germ
 const AUSTRIAN_MEN := 0.90    # size of an Austrian regiment at full strength on the map, against a single battle
 
 var player := 0               # the side a person leads
+var lead := ""                # the state a person leads, if that is only one of the allies: "hk". The computer then leads the others.
 var chief := {}               # who commands all Austrian corps, if the player leads Austria. See Leaders.CHIEFS.
 var week := 0
 var will := [100.0, 100.0]
@@ -54,6 +55,14 @@ var decree := [{}, {}]        # the reform each capital is working on: {id, left
 var decreed := [[], []]       # reforms ready for the armies
 var shaken := [0, 0]          # weeks in which a lost battle still opens ears
 var news: Array = []          # what happened this week, for the view
+var temper: Array = []        # the gauge of each side: élan, order, or the balance of the Republic. See Temper.
+var acted := {}               # act -> the week it was last done
+var flooded := {}             # Dutch town -> weeks until the water falls
+var drowned: Array = []       # towns that have been flooded once. They pay no more taxes.
+var stirred := false          # France has won something this week
+var hurried := false          # Austria has lost a battle or forced a march this week
+var night := false            # French forced marches cost nothing this week
+var kassel := {}              # the war chest and contracts of Hesse-Kassel. See Landgrave. Empty unless the player leads it.
 var purse := {}               # money, hired regiments and loans. See Purse. Empty in 1809.
 var courts := {}              # the German courts. See Courts. Empty in a campaign without them.
 var rng := RandomNumberGenerator.new()
@@ -80,6 +89,7 @@ static func begin(leader: String, campaign_seed: int, rhine := true, side := 0) 
 	c._austrian("hohenzollern", "laber_1809", "linz")
 	c._austrian("hiller", "danube_1809", "salzburg")
 	c._austrian("frimont", "piave_1809", "villach")
+	Temper.begin(c)
 	if rhine:
 		Courts.begin(c)
 		c._austrian("kolowrat", "laber_1809", "budweis", SMALL_CORPS)
@@ -101,6 +111,23 @@ static func begin_1747(campaign_seed: int) -> Campaign:
 		a.raise_1747(id)
 		c._place(a, l.side, l.title, l.at)
 	Purse.begin(c)
+	Temper.begin(c)
+	return c
+
+
+## The same war, led from Kassel. The player has one corps and rents out its regiments.
+static func begin_kassel(campaign_seed: int) -> Campaign:
+	var c := begin_1747(campaign_seed)
+	c.purse = {}
+	var a := CampaignArmy.new()
+	a.rng.seed = c.rng.randi()
+	a.raise_kassel()
+	c._place(a, 1, "Hessian corps", "venlo")
+	for o in c.own_armies(1):
+		for r in o.regiments:
+			r.full = int(r.full * Army1747.ALONE)
+			r.men = r.full
+	Landgrave.begin(c)
 	return c
 
 
@@ -209,7 +236,29 @@ func side_armies(side: int) -> Array:
 
 ## The armies the state itself raises. Reforms, recruits and the Emperor's orders reach only these.
 func own_armies(side: int) -> Array:
-	return armies.filter(func(a): return a.side == side and a.court == "")
+	if side == Landgrave.SEAT:
+		return armies.filter(func(a): return a.state == "hk")
+	return armies.filter(func(a): return a.side == side and a.court == "" and a.state != "hk")
+
+
+## True if a person gives this army its orders.
+func leads(a: CampaignArmy) -> bool:
+	return a.side == player and (lead == "" or a.state == lead)
+
+
+## Every army a person leads.
+func mine() -> Array:
+	return armies.filter(leads)
+
+
+## The desk a person sits at: a place in will, decree and decreed. It is the side, or Kassel's own.
+func seat() -> int:
+	return player if lead == "" else Landgrave.SEAT
+
+
+## The same for the armies that carry out its decrees.
+func _seat_of(a: CampaignArmy) -> int:
+	return Landgrave.SEAT if a.state == "hk" else a.side
 
 
 func date(of_week := -1) -> String:
@@ -278,7 +327,7 @@ func build(a: CampaignArmy) -> bool:
 # --- Marches ----------------------------------------------------------------
 
 func _may_act(a: CampaignArmy) -> bool:
-	return a.at != "" and pending.is_empty() and event.is_empty() and result() < 0 and foes_move == (a.side != player)
+	return a.at != "" and pending.is_empty() and event.is_empty() and result() < 0 and foes_move != leads(a)
 
 
 ## 0 no, 1 a normal march, 2 a forced march.
@@ -290,7 +339,14 @@ func can_march(a: CampaignArmy, to: String) -> int:
 	if a.court != "" and Courts.refuses(self, a, to) != "":
 		return 0
 	var there := army_at(to)
-	return 0 if there and there.side == a.side else a.steps + 1
+	if there and there.side == a.side:
+		return 0
+	if a.side == 0 and flooded.has(to):
+		return 0
+	# When the wagons stand across the road, no Austrian corps marches twice.
+	if a.steps == 1 and Temper.has(self, "austria") == a.side and Temper.level(self, a.side) <= 0.0:
+		return 0
+	return a.steps + 1
 
 
 ## What the orders carried out give to a whole state. Only the player gets orders.
@@ -309,13 +365,17 @@ func march(a: CampaignArmy, to: String) -> String:
 	if how == 0:
 		return ""
 	a.settle()
-	if how == 2:
+	if how == 2 and not (night and a.side == 0):
 		a.tired = 2
 		a.thin(stragglers(a.side))
+	if how == 2:
+		Temper.forced(self, a.side)
+	a.dug = 0
 	a.steps += 1
 	var foe := army_at(to)
 	if foe:
 		pending = {"att": armies.find(a), "def": armies.find(foe), "at": to, "from": a.at}
+		Landgrave.clause(self)
 		return "battle"
 	_enter(a, to)
 	check_orders()
@@ -328,6 +388,7 @@ func _enter(a: CampaignArmy, to: String) -> void:
 		a.steps = 2               # it takes the rest of the week to secure a hostile town
 		take(to, a.side)
 		_tell("%s took %s." % [a.who(), TOWNS[to].name], to)
+		Landgrave.took(self, a, to)
 
 
 ## A town changes hands. Its loss hurts more than its capture helps.
@@ -335,6 +396,7 @@ func take(t: String, side: int) -> void:
 	if owner[t] == side:
 		return
 	owner[t] = side
+	Temper.took(self, side, TOWNS[t].worth)
 	cut.erase(t)
 	depots[1 - side].erase(t)
 	if TOWNS[t].get("depot", false) and TOWNS[t].side == side:
@@ -392,6 +454,10 @@ func open_battle() -> Battle:
 		for u in a.take_places(list, side):
 			u.morale = maxf(55.0, u.morale - a.gloom())
 			u.fatigue = 30.0 if a.tired > 0 else 0.0
+			if a == defender() and a.dug > 0:
+				# Ditches and banks: fewer men are hit, so the ranks shake less.
+				u.boons = Leaders.join(u.boons, {"nerve": 1.0 - 0.07 * a.dug, "aim": 1.0 + 0.03 * a.dug})
+				u.plain_boons = Leaders.join(u.plain_boons, {"nerve": 1.0 - 0.07 * a.dug, "aim": 1.0 + 0.03 * a.dug})
 			out.append(u)
 	return Scenarios.start_with(field, out, rng.randi(), false, player)
 
@@ -399,9 +465,11 @@ func open_battle() -> Battle:
 ## Chance that the attacker wins, judged from the men, their experience and the ground the defender holds.
 ## at and from: where the attack goes, and the town it comes from. Without them the fields are open.
 func odds(att: CampaignArmy, def: CampaignArmy, at := "", from := "") -> float:
-	var p := pow(att.power() * SKILL[att.side], STEEP)
+	var p := pow(att.power() * SKILL[Wars.id][att.side], STEEP)
 	var hold := Ground.worth(Ground.at(at, from).kind if at != "" else "open")
-	return p / maxf(1.0, p + pow(def.power() * SKILL[def.side] * hold, STEEP))
+	if at != "" and at == def.at:
+		hold *= 1.0 + Temper.DUG_WORTH * def.dug
+	return p / maxf(1.0, p + pow(def.power() * SKILL[Wars.id][def.side] * hold, STEEP))
 
 
 ## The same for the battle that waits.
@@ -452,12 +520,17 @@ func _settle_battle(winner: int, lost: Array, rows: Array) -> Dictionary:
 	win.wins += 1
 	Courts.after_battle(self, win, true)
 	Courts.after_battle(self, lose, false)
+	Temper.after_battle(self, win, lose, win == stood)
+	Landgrave.after_battle(self, win, true)
+	Landgrave.after_battle(self, lose, false)
 	win.steps = 2
 	lose.steps = 2
 	var where := ""
 	if lose.at == at:
 		where = _retreat(lose, from)
 		_enter(win, at)
+		if Temper.pursues(self, win):
+			win.steps = 1             # it can march on, if the men can
 	elif army_at(lose.at) == lose:
 		where = lose.at            # a beaten attacker never left its town
 	for a in [win, lose]:
@@ -466,7 +539,7 @@ func _settle_battle(winner: int, lost: Array, rows: Array) -> Dictionary:
 			if a == lose:
 				where = ""
 		a.share_out()
-	var text := "%s, %s. %s beat %s. We lost %d men, the %s %d." % [TOWNS[at].name, date(), win.who(), lose.named(), lost[player], MEN[1 - player], lost[1 - player]]
+	var text := "%s, %s. %s beat %s. %s lost %d men, the %s %d." % [TOWNS[at].name, date(), win.who(), lose.named(), "We" if lead == "" else "The allies", lost[player], MEN[1 - player], lost[1 - player]]
 	story.append(text)
 	_tell("%s won at %s." % [win.who(), TOWNS[at].name], at)
 	check_orders()
@@ -495,7 +568,8 @@ func _retreat(a: CampaignArmy, from: String) -> String:
 ## The army leaves the map and gathers again at a depot.
 func _break_up(a: CampaignArmy) -> void:
 	a.at = ""
-	a.away = 2
+	a.away = 1 if Temper.has(self, "austria") == a.side else 2
+	a.dug = 0
 	_shake(a.side, -6.0)
 	_tell("%s has broken up. It gathers again behind the lines." % a.who(), "")
 
@@ -517,8 +591,10 @@ func fall_back() -> String:
 	var win := attacker()
 	var at: String = pending.at
 	pending = {}
-	a.thin(0.03)
+	if Temper.has(self, "austria") != a.side:
+		a.thin(0.03)
 	a.at = to
+	a.dug = 0
 	win.steps = 2
 	_enter(win, at)
 	return to
@@ -531,7 +607,7 @@ func end_week() -> void:
 		return
 	news.clear()
 	foes_move = true
-	queue = range(armies.size()).filter(func(i): return armies[i].side != player)
+	queue = range(armies.size()).filter(func(i): return not leads(armies[i]))
 	if player == 1:
 		Courts.paris(self)
 
@@ -552,6 +628,13 @@ func next_step() -> Dictionary:
 		var from := a.at
 		var did := march(a, to)
 		queue.pop_front()
+		if did == "battle" and lead != "" and not Landgrave.concerned(self):
+			# Two armies of other people. Their generals settle it.
+			if MapCommander.stands(self):
+				leave_it()
+			else:
+				fall_back()
+			did = "settled"
 		return {"army": i, "from": from, "to": to, "did": did}
 	foes_move = false
 	_close_week()
@@ -564,8 +647,9 @@ func _close_week() -> void:
 		cut[t] -= 1
 		if cut[t] <= 0:
 			cut.erase(t)
-	for side in 2:
+	for side in decree.size():
 		_work_on_reforms(side)
+	for side in 2:
 		_feed(side)
 	if owner[Wars.now.prize] == 0:
 		_shake(1, -3.0)
@@ -573,6 +657,9 @@ func _close_week() -> void:
 		if owner[t] == 1:
 			_shake(0, -3.0)
 	Purse.week(self)
+	Landgrave.week(self)
+	Temper.week(self)
+	Temper.share(self)
 	if Wars.id == "1809" and player == 1 and week == 1:
 		_napoleon_arrives()
 	Courts.week(self)
@@ -600,10 +687,12 @@ func _feed(side: int) -> void:
 	for t in TOWNS:
 		if owner[t] == side:
 			held += TOWNS[t].worth
-	var share: int = roundi(held * DRAFT * NATIONS[side].draft * Reforms.state(decreed[side], "draft") / own_armies(side).size())
+	var share: int = roundi(held * DRAFT * NATIONS[side].draft * Reforms.state(decreed[side], "draft") * Temper.draft(self, side) / own_armies(side).size())
 	var draft := share
 	for a: CampaignArmy in mine:
 		share = draft if a.court == "" else Courts.recruits(self, a.court)
+		if a.state == "hk":
+			share = Landgrave.recruits(self)
 		if a.away > 0:
 			a.away -= 1
 			a.recruits += share * 2
@@ -611,12 +700,16 @@ func _feed(side: int) -> void:
 				_return(a)
 		elif fed(a):
 			a.hungry = 0
+			a.lives = 0
 			a.recruits += share
 			# A week in quarters teaches the rawest most.
 			if a.steps == 0:
 				for r in a.regiments:
 					r.xp += maxf(0.0, 0.5 - r.xp) * 0.08
 				_drill(a)
+		elif Temper.has(self, "france") == side and a.court == "" and a.lives < Temper.LIVES:
+			a.lives += 1
+			_tell("%s lives off the land." % a.who(), a.at)
 		else:
 			a.hungry += 1
 			a.thin(minf(0.12, 0.04 * a.hungry))
@@ -662,7 +755,7 @@ func _arrive(a: CampaignArmy) -> void:
 ## The price of a decree now: {will, recruits}.
 func reform_price(id: String) -> Dictionary:
 	var r: Dictionary = Reforms.LIST[id]
-	return {"will": ceili(r.will * 0.5) if shaken[r.side] > 0 else r.will, "recruits": r.get("recruits", 0)}
+	return {"will": ceili(r.will * 0.5) if shaken[r.side] > 0 or (r.side == 1 and Temper.has(self, "republic") == 1 and Temper.level(self, 1) >= 4.0) else r.will, "recruits": r.get("recruits", 0), "gold": r.get("gold", 0)}
 
 
 ## Why a reform cannot be decreed now, or "" if it can.
@@ -678,7 +771,9 @@ func reform_block(id: String) -> String:
 	if not decree[side].is_empty():
 		return "One at a time"
 	if will[side] <= reform_price(id).will + 5:
-		return "Too little will"
+		return "Too little will" if side < 2 else "Too little patience at home"
+	if reform_price(id).gold > 0 and kassel.get("gold", 0) < reform_price(id).gold:
+		return "Not enough money (%d,000)" % reform_price(id).gold
 	for a: CampaignArmy in own_armies(side):
 		if a.recruits + a.regiments.reduce(func(n, x): return n + x.draft * Division.price(x.arm), 0) < reform_price(id).recruits:
 			return "Too few recruits"
@@ -691,6 +786,8 @@ func start_reform(id: String) -> bool:
 	var r: Dictionary = Reforms.LIST[id]
 	var price := reform_price(id)
 	shift_will(r.side, -price.will)
+	if price.gold > 0:
+		kassel.gold -= price.gold
 	for a: CampaignArmy in own_armies(r.side):
 		a.unplan()
 		a.recruits -= price.recruits
@@ -703,14 +800,14 @@ func start_reform(id: String) -> bool:
 func to_drill(a: CampaignArmy) -> Array:
 	if a.court != "":
 		return []                  # the German courts keep their own drill books
-	return decreed[a.side].filter(func(id): return Reforms.needs_drill(id) and not id in a.reforms)
+	return decreed[_seat_of(a)].filter(func(id): return Reforms.needs_drill(id) and not id in a.reforms)
 
 
 func _drill(a: CampaignArmy) -> void:
 	for id in to_drill(a).slice(0, 1 + int(_deed(a.side, "drill"))):
 		a.reforms.append(id)
 		_tell("%s has drilled: %s." % [a.who(), Reforms.LIST[id].name], a.at)
-		if a.side == player and Reforms.LIST[id].has("letter") and not id in letters:
+		if leads(a) and Reforms.LIST[id].has("letter") and not id in letters:
 			letters.append(id)
 			laurels.append([id, "letter"])
 
@@ -719,7 +816,7 @@ func _work_on_reforms(side: int) -> void:
 	shaken[side] = maxi(0, shaken[side] - 1)
 	var d: Dictionary = decree[side]
 	if d.is_empty():
-		if side != player:
+		if side != seat():
 			_foe_reforms(side)
 		return
 	d.left -= 1
@@ -737,7 +834,7 @@ func grant(side: int, id: String) -> void:
 	for a: CampaignArmy in own_armies(side):
 		a.raw = raw(side)
 	var name: String = Reforms.LIST[id].name
-	if side != player:
+	if side != seat():
 		_tell("%s has a reform ready: %s." % [LAND[side], name], Wars.now.prize if side == 1 else "")
 	else:
 		_tell("%s: ready. %s" % [name, "An army drills it in a week without a march." if Reforms.needs_drill(id) else "It works at once."], "")
@@ -810,6 +907,8 @@ func _foe_reforms(side: int) -> void:
 
 ## 0 if France won, 1 if Austria did, -1 while the war goes on.
 func result() -> int:
+	if lead != "" and will[seat()] <= 0.0:
+		return 0
 	if will[1] <= 0.0 or "peace" in seen:
 		return 0
 	if will[0] <= 0.0 or "peace_1" in seen:
@@ -819,7 +918,14 @@ func result() -> int:
 	return -1
 
 
+## True if the person at the table has won. Kassel can win a war that its friends lose.
+func won() -> bool:
+	return result() == player if lead == "" else Landgrave.won(self)
+
+
 func ending() -> String:
+	if lead != "":
+		return ("" if will[seat()] <= 0.0 else _outcome() + " ") + Landgrave.fate(self)
 	return _outcome() + Courts.fate(self) + Purse.fate(self)
 
 
@@ -853,7 +959,7 @@ func _tell(text: String, at: String) -> void:
 
 # --- Saving -----------------------------------------------------------------
 
-const KEEP := ["purse", "player", "chief", "week", "will", "owner", "depots", "cut", "pending", "queue", "foes_move", "event", "seen", "later", "story", "news", "decree", "decreed", "shaken", "coming", "deeds", "refused", "promises", "broken", "laurels", "letters", "courts"]
+const KEEP := ["temper", "acted", "flooded", "drowned", "stirred", "hurried", "night", "lead", "kassel", "purse", "player", "chief", "week", "will", "owner", "depots", "cut", "pending", "queue", "foes_move", "event", "seen", "later", "story", "news", "decree", "decreed", "shaken", "coming", "deeds", "refused", "promises", "broken", "laurels", "letters", "courts"]
 
 
 func to_dict() -> Dictionary:

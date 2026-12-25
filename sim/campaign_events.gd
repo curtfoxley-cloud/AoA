@@ -310,6 +310,31 @@ const LIST := {
 		"choices": [
 			["Lend them the drill sergeants", "One other corps learns one of these reforms at once.", {"spread": true, "xp": -0.01}],
 			["Tell the newspapers", "Austria gains 3 will.", {"will": 3}]]},
+	"au_rank": {"side": 1, "title": "Who signs first?", "chance": 0.6, "fact": false,
+		"text": "Five generals have agreed on a plan. They have not agreed on the order of the signatures. The oldest is 71. The best of them is 46, and he is outside, looking at the enemy.",
+		"choices": [
+			["Oldest first", "Order rises. The plan leaves tomorrow.", {"temper": 1.0, "will": -1}],
+			["Send it unsigned", "Order falls. This corps moves today, and learns something.", {"temper": -1.0, "xp": 0.03}]]},
+	"au_beds": {"side": 1, "title": "Eleven hundred wagons", "chance": 0.6, "fact": false,
+		"text": "The staff has counted the wagons. One carries a bathtub. Two carry a general's wine, and the general says that it is medicine.",
+		"choices": [
+			["Leave the furniture here", "Each corps gets 110 drivers as recruits. Order falls.", {"own_recruits": 110, "temper": -1.0}],
+			["An army without tents is a mob", "Order rises.", {"temper": 1.0}]]},
+	"plunder": {"title": "An army eats", "chance": 0.9, "hot": true, "names": "army", "fact": false,
+		"text": "%s has outrun its wagons. The men know what to do. In the next village the geese have already gone quiet.",
+		"choices": [
+			["Look the other way", "Élan rises. The farmers write to Vienna, and Austria gains 2 will.", {"temper": 1.0, "foe_will": 2}],
+			["Pay for the geese", "France loses 2 will. The army gets another week of food.", {"will": -2, "food": 1}]]},
+	"soup": {"title": "Nothing happens", "chance": 0.8, "hot": true, "fact": false,
+		"text": "The men have cleaned their buttons three times this week. An old grenadier asks a young one if he has come here to see a war. Paris asks the same.",
+		"choices": [
+			["Hold a review, with music", "Élan rises by 1.5. France loses 2 will for the cost.", {"temper": 1.5, "will": -2}],
+			["Give the sergeants a free hand", "This army learns its drill. Nobody sings.", {"xp": 0.04}]]},
+	"rivals": {"title": "Two sabers", "chance": 0.6, "names": "general", "fact": false,
+		"text": "Two colonels under %s both want the first place in the next attack. They have settled it at dawn, behind a barn. One has a bandage. Both still want it.",
+		"choices": [
+			["Let the wounded one lead", "Élan rises.", {"temper": 1.0, "thin": 0.01}],
+			["Arrest them both", "Élan falls. This army learns some manners.", {"temper": -0.5, "xp": 0.02}]]},
 	"au_signed": {"side": 1, "title": "A king changes sides", "chance": 0.0, "names": "court", "fact": false,
 		"text": "The envoy of %s has come by the back stairs. His king has signed. The division that marched against you last week now asks where you would like it to stand.",
 		"choices": [
@@ -324,6 +349,8 @@ static func book() -> Dictionary:
 
 static func _can(c: Campaign, id: String) -> int:
 	if book()[id].get("side", 0) != c.player:
+		return -1
+	if book()[id].get("lead", "") != c.lead:
 		return -1
 	if Wars.id == "1747":
 		return Events1747.can(c, id)
@@ -340,6 +367,16 @@ static func _can(c: Campaign, id: String) -> int:
 			return lead if c.week >= 2 and not c.courts.is_empty() else -1
 		"au_brothers":
 			return lead if up and c.week >= 3 else -1
+		"au_rank":
+			return lead if up and c.week >= 2 and Temper.level(c, 1) < 4.5 else -1
+		"au_beds":
+			return lead if up and c.week >= 3 else -1
+		"plunder":
+			return _first(c, func(a): return a.lives > 0)
+		"soup":
+			return lead if up and c.week >= 2 and not c.temper.is_empty() and Temper.level(c, 0) <= 1.0 else -1
+		"rivals":
+			return lead if up and Temper.level(c, 0) >= 3.0 else -1
 		"au_farms":
 			return _first(c, func(a): return a.hungry > 0)
 		"au_wounded":
@@ -451,7 +488,7 @@ static func _first_ally(c: Campaign, id: String, fits: Callable) -> int:
 
 static func _first(c: Campaign, fits: Callable) -> int:
 	for i in c.armies.size():
-		if c.armies[i].side == c.player and c.armies[i].court == "" and fits.call(c.armies[i]):
+		if c.leads(c.armies[i]) and c.armies[i].court == "" and fits.call(c.armies[i]):
 			return i
 	return -1
 
@@ -485,7 +522,7 @@ static func _regiment(a: CampaignArmy, id: String) -> String:
 
 ## A reform this army has drilled and another army of its state has not, though it could.
 static func _to_spread(c: Campaign, a: CampaignArmy) -> String:
-	for o in c.own_armies(c.player):
+	for o in c.own_armies(c.seat()):
 		if o != a:
 			for id in a.reforms:
 				if not id in o.reforms:
@@ -515,7 +552,7 @@ static func draw(c: Campaign) -> void:
 	for id in hot + rest:
 		var i := _can(c, id)
 		if i >= 0 and c.rng.randf() < book()[id].chance:
-			c.event = {"id": id, "army": i, "reg": _regiment(c.armies[i], id.trim_prefix("au_"))}
+			c.event = {"id": id, "army": i, "reg": _regiment(c.armies[i], id.trim_prefix("au_").trim_prefix("hk_"))}
 			c.seen.append(id)
 			return
 
@@ -535,7 +572,7 @@ static func text(c: Campaign) -> String:
 		"regiment":
 			return e.text % c.event.get("reg", a.regiments[0].name)
 		"reform":
-			return e.text % Reforms.LIST[c.decree[c.player].get("id", Reforms.of(c.player)[0])].name
+			return e.text % Reforms.LIST[c.decree[c.seat()].get("id", Reforms.of(c.seat())[0])].name
 	return e.text
 
 
@@ -552,9 +589,9 @@ static func apply(c: Campaign, fx: Dictionary, a: CampaignArmy, reg := "") -> St
 		var v = fx[k]
 		match k:
 			"will", "foe_will":
-				var side := c.player if k == "will" else 1 - c.player
+				var side := c.seat() if k == "will" else 1 - c.player
 				c.shift_will(side, v)
-				said.append("%s %s %d will." % [Campaign.LAND[side], "gains" if v > 0 else "loses", absi(v)])
+				said.append("%s %s %d %s." % [Campaign.LAND[side], "gains" if v > 0 else "loses", absi(v), "will" if side < 2 else "patience"])
 			"recruits":
 				a.unplan()
 				var n := maxi(v, -a.recruits)
@@ -571,7 +608,7 @@ static func apply(c: Campaign, fx: Dictionary, a: CampaignArmy, reg := "") -> St
 					x.share_out()
 				said.append("Each %s army %s %d recruits." % [Campaign.OF[1 - c.player], "gets" if v > 0 else "loses", absi(v)])
 			"own_recruits":
-				for x in c.own_armies(c.player):
+				for x in c.own_armies(c.seat()):
 					x.unplan()
 					x.recruits = maxi(0, x.recruits + v)
 					x.share_out()
@@ -659,6 +696,18 @@ static func apply(c: Campaign, fx: Dictionary, a: CampaignArmy, reg := "") -> St
 							best = r
 				best.guard = true
 				best.marks = Leaders.join(best.get("marks", {}), {"steel": 1.10, "nerve": 0.88})
+			"temper":
+				var g := Temper.of(c, c.player)
+				Temper.tilt(c, c.player, v)
+				if not g.is_empty():
+					said.append("%s %s." % [g.gauge, "rises" if v > 0 else "falls"] if Temper.id_of(c.player) != "republic" else "The balance moves toward %s." % ("Orange" if v > 0 else "the regents"))
+			"drain":
+				c.flooded.clear()
+			"kassel":
+				said.append(Landgrave.apply(c, v))
+			"gold" when not c.kassel.is_empty():
+				c.kassel.gold = maxi(0, c.kassel.gold + v)
+				said.append("The chest %s %d,000 thalers." % ["gains" if v > 0 else "loses", absi(v)])
 			"gold":
 				c.purse.gold = maxi(0, c.purse.gold + v)
 				said.append("The purse %s %d,000 guilders." % ["gains" if v > 0 else "loses", absi(v)])

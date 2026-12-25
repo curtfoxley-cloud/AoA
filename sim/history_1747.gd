@@ -11,6 +11,16 @@ const CAMPAIGN := {
 	"words": [["See how much blood a triumph costs. The blood of our enemies is still the blood of men. The true glory is to save it.", "King Louis XV to his son after Fontenoy, 1745, as it was reported"]],
 }
 
+## For a player who leads Hesse-Kassel.
+const KASSEL := {
+	"title": "Hesse-Kassel in 1747",
+	"text": ["The landgrave of Hesse-Kassel was also King Frederick of Sweden, and lived there. His brother William ruled at home as regent from 1730. William became landgrave himself in 1751.",
+		"The state lived with its army. Britain renewed its treaty for Hessian troops in 1745. In 1747 about 52,000 thalers a month came into the accounts at Kassel.",
+		"In one treaty of this war, with Bavaria, a dead man was worth 36 florins. Three wounded men counted as one dead man. Hessians served on both sides then, and a clause was meant to keep them from fighting each other.",
+		"In December 1745 the regent's son Frederick landed in Scotland with 6,000 Hessians. He was married to a daughter of King George II. William himself collected pictures, and many of his Rembrandts still hang in Kassel."],
+	"words": [],
+}
+
 const PLACES := {
 	"lille": {"short": "The French war in the Low Countries was fed from this border.",
 		"text": ["In the spring of 1745 Marshal Saxe marched from this border to besiege Tournai, just to the east. A British, Dutch, Hanoverian and Austrian army came to save the town. He beat it at Fontenoy on 11 May.",

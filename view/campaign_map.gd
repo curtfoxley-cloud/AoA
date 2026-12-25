@@ -80,14 +80,14 @@ func setup(m: Node3D, h: Hud) -> void:
 	_desk.add_theme_constant_override("separation", 6)
 	_desk.position = Vector2(12, 10)
 	add_child(_desk)
-	for id in ["go", "camp", "depot", "week", "menu", "orders", "reforms", "courts", "purse", "history"]:
+	for id in ["go", "camp", "depot", "week", "menu", "orders", "reforms", "nation", "courts", "purse", "history"]:
 		var b := Button.new()
 		b.focus_mode = FOCUS_NONE
 		b.custom_minimum_size = Vector2(0, 50)
 		b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 		b.pressed.connect(func(): press(id))
 		h._live(b)
-		(_desk if id in ["orders", "reforms", "courts", "purse", "history"] else _bar).add_child(b)
+		(_desk if id in ["orders", "reforms", "nation", "courts", "purse", "history"] else _bar).add_child(b)
 		_b[id] = b
 	hide()
 
@@ -225,6 +225,10 @@ func _why_not(a: CampaignArmy, t: String) -> String:
 		return "This army is done for the week"
 	if not t in Campaign.neighbors(a.at):
 		return "Too far. An army marches one road at a time"
+	if a.side == 0 and c.flooded.has(t):
+		return "The land is under water for %d more week%s" % [c.flooded[t], "" if c.flooded[t] == 1 else "s"]
+	if a.steps == 1 and a.side == 1 and Temper.has(c, "austria") == 1 and Temper.level(c, 1) <= 0.0:
+		return "The wagons block the road. No second march this week"
 	if a.tired > 0 and a.steps == 1:
 		return "The men are too tired for a second march"
 	return "Another army of yours is there"
@@ -265,10 +269,10 @@ func press(id: String) -> void:
 				wants.emit("save")
 			else:
 				_say(_why_no_depot(a), a.at if a and a.at != "" else spot, false)
-		"reforms", "history", "courts", "purse":
+		"reforms", "history", "courts", "purse", "nation":
 			wants.emit(id)
 		"orders":
-			if Orders.any():
+			if Orders.any(c):
 				wants.emit(id)
 		"week":
 			c.end_week()
@@ -369,7 +373,10 @@ func hear(e: InputEvent) -> void:
 	elif e.is_action_pressed("plays"):
 		press("reforms")
 	elif e.is_action_pressed("select_all"):
-		press("orders" if Orders.any() else "purse")
+		press("orders" if Orders.any(c) else "purse")
+	elif e.is_action_pressed("zoom_in"):
+		if not c.temper.is_empty() and c.lead == "":
+			press("nation")
 	elif e.is_action_pressed("find"):
 		press("history")
 	elif e.is_action_pressed("fast"):
@@ -492,6 +499,11 @@ func _buttons() -> void:
 	# The ministry waits for a decision, and there is will to spare.
 	var idle: bool = free and c.decree[c.player].is_empty() and c.will[c.player] > 40.0 and Reforms.of(c.player).any(func(id): return c.reform_block(id) == "")
 	_b.reforms.modulate = Color(1.2, 1.13, 0.9) if idle else Color.WHITE
+	_b.nation.visible = free and not c.temper.is_empty() and c.lead == ""
+	if _b.nation.visible:
+		var n := Temper.of(c, c.player)
+		_b.nation.text = hud._label("zoom_in", ("Regents %d" % -roundi(Temper.level(c, 1)) if Temper.level(c, 1) < 0.0 else "Orange %d" % roundi(Temper.level(c, 1))) if Temper.id_of(c.player) == "republic" else "%s %s" % [n.gauge, str(snappedf(Temper.level(c, c.player), 0.5)).trim_suffix(".0")])
+		_b.nation.modulate = Color(1.2, 1.13, 0.9) if n.acts.keys().any(func(id): return Temper.block(c, c.player, id) == "") else Color.WHITE
 	_b.courts.visible = free and not c.courts.is_empty()
 	_b.courts.text = hud._label("fast", "Courts")
 	# A court that wavers, or talks to Vienna, asks for a look.
@@ -504,7 +516,7 @@ func _buttons() -> void:
 		_b.purse.modulate = Color(1.3, 0.95, 0.8) if c.purse.gold + Purse.income(c) < Purse.due(c) else (Color(1.2, 1.13, 0.9) if Purse.CORPS.keys().any(func(id): return Purse.block(c, id) == "") else Color.WHITE)
 	_b.history.visible = free
 	_b.history.text = hud._label("find", "History")
-	_b.orders.visible = free and Orders.any()
+	_b.orders.visible = free and Orders.any(c)
 	_b.orders.text = hud._label("select_all", "Orders")
 	var asked: bool = _b.orders.visible and range(3).any(func(k): return Orders.open_on(c, k) != "" and c.can_answer(Orders.open_on(c, k)) and not Orders.open_on(c, k) in c.broken)
 	_b.orders.modulate = Color(1.2, 1.13, 0.9) if asked else Color.WHITE
@@ -528,6 +540,8 @@ func _draw() -> void:
 	_paper.position = (size - _paper.size) * 0.5
 	_roads(k)
 	_crossings(k)
+	for t in c.flooded:
+		_water(place(t), k)
 	for t in Campaign.TOWNS:
 		_town(t, k)
 	_ring_mark(k)
@@ -741,6 +755,24 @@ func _court_flag(court: String, f: Vector2, wave: float, k: float, tone: Color) 
 			draw_colored_polygon(PackedVector2Array([f + Vector2(x0, y0 + j * 9) * k, f + Vector2(x1, y1 + j * 9) * k, f + Vector2(x1, y1 + j * 9 + 9) * k, f + Vector2(x0, y0 + j * 9 + 9) * k]), col * tone)
 
 
+## Flooded land around a town: a lake with engraved ripples.
+func _water(p: Vector2, k: float) -> void:
+	var edge := PackedVector2Array()
+	for i in 28:
+		var a := TAU * i / 28.0
+		edge.append(p + Vector2(cos(a) * 52.0, sin(a) * 37.0) * k * (1.0 + 0.10 * sin(a * 3.0 + p.x) + 0.07 * sin(a * 5.0)))
+	draw_colored_polygon(edge, Color("5f7f8c", 0.88))
+	edge.append(edge[0])
+	draw_polyline(edge, Color(Palette.INK, 0.8), 1.8, true)
+	for n in 6:
+		var y := (-25.0 + n * 10.0) * k
+		var w := sqrt(maxf(0.0, 1.0 - pow(y / (39.0 * k), 2.0))) * 42.0 * k
+		var line := PackedVector2Array()
+		for i in 13:
+			line.append(p + Vector2(lerpf(-w, w, i / 12.0), y + sin(i * 1.3 + _clock * 1.6 + n) * 1.8 * k))
+		draw_polyline(line, Color(0.92, 0.94, 0.90, 0.55), 1.4, true)
+
+
 func _badge(p: Vector2, s: String, col: Color) -> void:
 	draw_circle(p, 12, Palette.INK)
 	draw_circle(p, 10.5, col)
@@ -860,10 +892,16 @@ func _panel() -> void:
 			if not drill.is_empty():
 				var name: String = Reforms.LIST[drill[0]].name
 				lines.append([("Drills this week: %s" if there.steps == 0 and c.fed(there) else "Has not drilled: %s") % name, 18, Palette.FRANCE])
+			if there.lives > 0 and not c.fed(there):
+				lines.append(["Lives off the land, week %d of %d" % [there.lives, Temper.LIVES], 18, Palette.WARN])
 			if there.steps > 1:
 				lines.append(["Done for this week", 18, Palette.INK_SOFT])
 		elif there.hungry > 0:
 			lines.append(["Short of food", 18, Palette.GOOD])
+	if there and there.dug > 0:
+		lines.append(["Dug in: %d%% stronger if attacked" % roundi(there.dug * Temper.DUG_WORTH * 100.0), 18, Palette.INK])
+	if c.flooded.has(spot):
+		lines.append(["Flooded for %d more week%s" % [c.flooded[spot], "" if c.flooded[spot] == 1 else "s"], 18, Palette.FRANCE])
 	if there and there.side != c.player and not there.reforms.is_empty():
 		lines.append(["Reforms: " + ", ".join(there.reforms.map(func(id): return Reforms.LIST[id].name)), 17, Palette.INK_SOFT])
 	if a and a.at != "" and spot != a.at and not busy():

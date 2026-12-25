@@ -11,6 +11,11 @@ const C := 3
 const G := 4
 const SIZE := [1.08, 0.95]      # The French came with more men. Set from tools/campaign_balance.gd.
 
+const ALONE := 1.05            # the other allies buy their own men when the player leads Kassel. Same tool.
+
+const HESSIAN := {"name": "Prince Frederick", "text": "The regent's son. His wife is a daughter of the king of Britain. Last year he took 6,000 Hessians to Scotland.",
+	"trait": ["Known to the ranks", "Losses shake his men a little less."], "boons": {"nerve": 0.96}}
+
 const LIST := {
 	"saxe": {"side": 0, "title": "Saxe's army", "at": "brussels", "house": 0, "recruits": 250,
 		"name": "Saxe", "text": "A marshal who has not lost a battle in this war. At Fontenoy he was so ill that he rode in a wicker cart.",

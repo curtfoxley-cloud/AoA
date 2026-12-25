@@ -35,6 +35,16 @@ France fights Austria in 1809. Lead either side across the campaign map or in a 
 | Build a depot | LT | Shift | Depot button |
 | End the week | Y | Space | End week button |
 
+## What each nation is like
+
+Every nation you lead has one gauge that no other nation has. Press the right stick up on the map (R on a keyboard, or tap the button).
+
+- **France: Élan.** Victories raise it and quiet weeks lower it. An army that wins an attack can march on in the same week. It can live two weeks without wagons.
+- **Austria: Order.** Quiet weeks raise it, and defeats and forced marches break it. A corps that stays in a town digs in. It falls back without loss.
+- **The Dutch Republic: Regents or Orange.** The regents bring money. The House of Orange brings steadier soldiers. You can flood seven of your own towns, and no enemy marches through water.
+
+Each page has three things you can do, and lists strengths and limits. In battle each nation has a command of its own, twice in a battle: hold LT and press Y, or press T.
+
 ## The Dutch war of 1747
 
 Choose New campaign, and then The Dutch Republic, 1747. The map works the same way. This is new:

@@ -31,6 +31,30 @@ func _spend(c: Campaign) -> void:
 		Purse.recruit(c, Purse.hosts(c)[0])
 
 
+## Acts of state, as a sensible player would use them.
+func _state(c: Campaign, me: int) -> void:
+	match Temper.id_of(me):
+		"france":
+			if c.will[me] < 80.0 and Temper.level(c, me) >= 2.5:
+				Temper.act(c, me, "bulletin")
+			elif Temper.level(c, me) >= 3.5 and c.own_armies(me).any(func(a): return a.strength() < 0.8):
+				Temper.act(c, me, "class")
+		"austria":
+			if c.own_armies(me).any(func(a): return a.strength() < 0.8):
+				Temper.act(c, me, "landwehr")
+			elif c.will[me] < 80.0:
+				Temper.act(c, me, "council")
+		"republic":
+			if c.purse.gold > 90 and Temper.level(c, me) < 2.0:
+				Temper.act(c, me, "orange")
+			elif c.purse.gold < 30:
+				Temper.act(c, me, "regents")
+			for t in Temper.wet(c):
+				if c.army_at(t) == null and Campaign.TOWNS[t].worth >= 7 and Campaign.neighbors(t).any(func(n): return c.army_at(n) and c.army_at(n).side == 0):
+					Temper.act(c, me, "sluices", t)
+					break
+
+
 func _init() -> void:
 	var arg := OS.get_cmdline_user_args()
 	var log := "log" in arg
@@ -72,6 +96,7 @@ func _init() -> void:
 					if not open.is_empty():
 						c.start_reform(open[c.rng.randi() % open.size()])
 				if not plain:
+					_state(c, me)
 					for road in 3:
 						var id := Orders.open_on(c, road)
 						if id != "" and c.can_answer(id) and not id in c.broken:
@@ -101,6 +126,7 @@ func _init() -> void:
 					c.end_week()
 		won[maxi(0, c.result())] += 1
 		print("courts ", c.courts.keys().map(func(k): return "%s %d%s" % [k.left(3), c.courts[k].trust, " LEFT" if c.courts[k].left else ""]))
+		print("temper %s dug %s" % [c.temper, c.armies.map(func(a): return a.dug)])
 		print("seed %d winner %d week %d will %s fights %s events %d vienna %d reforms %s %s deeds %s broken %d" % [s, c.result(), c.week, c.will, fights, events, c.owner[Wars.now.prize], c.armies.map(func(a): return a.reforms.size()), c.decreed.map(func(d): return d.size()), c.deeds, c.broken.size()])
 		if dutch:
 			print("purse %d debt %d credit %d hired %d home %d" % [c.purse.gold, Purse.debt(c), c.purse.credit, c.purse.hired.size(), c.purse.home.size()])

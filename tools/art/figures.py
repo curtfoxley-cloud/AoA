@@ -69,6 +69,8 @@ KIT['nl_heavy'] = dict(KIT['fo_heavy'], coat=GREY, face='c23b34', lapel=GREY, ta
 KIT['nl_horse'] = dict(KIT['nl_heavy'], coat='3d5a8c', lapel='3d5a8c', epaul='3d5a8c', cloth='3d5a8c')
 KIT['hk_line'] = dict(KIT['nl_line'], coat='34466f', face='c9a03c', lapel='c9a03c', tail='c23b34', epaul='34466f', legs=LONG, gaiter=BLACK, plume='c23b34', hat='mitre')
 KIT['hk_heavy'] = dict(KIT['nl_heavy'], coat='6f93c4', face='c9574a', lapel='c9574a', tail='c9574a', epaul='6f93c4', plume='f2eddd', cloth='6f93c4')
+KIT['hk_light'] = dict(KIT['hk_line'], coat='46614a', face='b5453c', lapel='46614a', tail='b5453c', epaul='46614a', legs='b98f5a', hat='tricorne', trim='d9ac45', plume='4f9a4a')
+KIT['hk_gun'] = dict(KIT['hk_line'], coat='34466f', face='b5453c', lapel='b5453c', epaul='34466f', hat='tricorne', pack=False)
 KIT['gb_line'] = dict(KIT['fo_line'], coat='b03a32', face='d9b246', lapel='d9b246', legs='b03a32', gaiter=LONG, tail='d9b246', epaul='b03a32', trim='f2eddd', plume='2b2a30')
 KIT['gb_light'] = dict(KIT['gb_line'], lapel='b03a32', legs='41583f', gaiter='b98a7a', tail='41583f', hat='bonnet', plume='2b2a30')
 KIT['gb_gun'] = dict(KIT['gb_line'], coat='34486f', face='c23b34', lapel='c23b34', legs='34486f', tail='c23b34', epaul='34486f', pack=False)

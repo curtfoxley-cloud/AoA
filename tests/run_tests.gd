@@ -886,6 +886,9 @@ func test_campaign_hunger_costs_men_and_morale() -> void:
 	a.at = "krems"
 	c.owner.krems = 0
 	var men := a.men()
+	for i in Temper.LIVES:
+		c._feed(0)
+	ok(a.hungry == 0 and a.men() == men and a.lives == Temper.LIVES, "a French army lives off the land first")
 	c._feed(0)
 	c._feed(0)
 	ok(a.hungry == 2 and a.men() < men * 0.93, "two hungry weeks: %d of %d" % [a.men(), men])
@@ -1556,7 +1559,7 @@ func test_an_austrian_battle_is_fought_from_the_north() -> void:
 func test_every_austrian_order_can_be_carried_out() -> void:
 	var c := Campaign.begin("charles", 5, true, 1)
 	c.event = {}
-	var all := Orders.LIST.keys().filter(func(id): return Orders.LIST[id].get("side", 0) == 1)
+	var all := Orders.LIST.keys().filter(func(id): return Orders.LIST[id].get("side", 0) == 1 and Orders.LIST[id].get("war", "1809") == "1809")
 	ok(all.size() == 12 and range(3).all(func(k): return Orders.on(k, 1).size() == 4), "twelve orders on three roads")
 	ok(c.answer_order("au_munich", 1), "an order can be promised")
 	ok(not c.can_answer("inn"), "a French order cannot")
@@ -1671,10 +1674,10 @@ func test_only_one_war_is_on_the_table() -> void:
 	var c := _dutch()
 	ok(Campaign.TOWNS.has("breda") and not Campaign.TOWNS.has("vienna"), "the Low Countries")
 	ok(c.player == 1 and c.side_armies(0).size() == 4 and c.own_armies(1).size() == 4, "eight armies")
-	ok(not Orders.any() and c.courts.is_empty(), "no Emperor and no Confederation yet")
+	ok(Orders.any(c) and c.courts.is_empty(), "instructions from The Hague, and no Confederation yet")
 	var kept: Dictionary = JSON.parse_string(JSON.stringify(c.to_dict()))
 	var old := Campaign.begin("friant", 3)
-	ok(Campaign.TOWNS.has("vienna") and Orders.any() and old.purse.is_empty(), "1809 comes back whole")
+	ok(Campaign.TOWNS.has("vienna") and Orders.any(old) and old.purse.is_empty(), "1809 comes back whole")
 	var d := Campaign.from_dict(kept)
 	ok(Campaign.TOWNS.has("breda") and d.date() == "17 April 1747", "a save puts its own war on the table")
 	ok(d.armies[4].state == "nl" and d.armies[4].at == "breda", "the armies stand where they stood")
@@ -1853,3 +1856,154 @@ func test_the_dutch_war_ends() -> void:
 	c.owner.maastricht = 0
 	ok(c.result() == 0, "or lost")
 	Campaign.use("1809")
+
+
+func test_france_marches_on_after_a_victory_and_austria_does_not() -> void:
+	for side in 2:
+		var c := Campaign.begin("friant", 5)
+		c.event = {}
+		var a: CampaignArmy = c.own_armies(side)[0]
+		var foe: CampaignArmy = c.own_armies(1 - side)[0]
+		for x: CampaignArmy in c.armies:
+			if x != a and x != foe and x.side != 2:
+				x.at = ""
+		foe.at = "linz"
+		a.at = "krems"
+		a.steps = 1
+		c.pending = {"att": c.armies.find(a), "def": c.armies.find(foe), "at": "linz", "from": "krems"}
+		var b := c.open_battle()
+		var before: float = c.temper[0]
+		b.concede(1 - side)
+		c.resolve(b)
+		ok(a.at == "linz" and a.steps == (1 if side == 0 else 2), "side %d has %d steps behind it" % [side, a.steps])
+		if side == 0:
+			ok(c.temper[0] > before, "a victory lifts the élan")
+			ok(foe.away <= 1, "a broken Austrian corps gathers in a week")
+
+
+func test_an_austrian_corps_digs_in_and_leaves_its_ditches_behind() -> void:
+	var c := Campaign.begin("charles", 5, true, 1)
+	var a: CampaignArmy = c.own_armies(1)[0]
+	var french: CampaignArmy = c.own_armies(0)[0]
+	var before := c.odds(french, a, a.at)
+	Temper.week(c)
+	Temper.week(c)
+	Temper.week(c)
+	ok(a.dug == Temper.DUG_TOP and french.dug == 0, "two weeks, and never the French")
+	ok(c.odds(french, a, a.at) < before, "the odds know it")
+	for t in Campaign.neighbors(a.at):
+		if c.army_at(t) == null and c.can_march(a, t):
+			c.march(a, t)
+			break
+	ok(a.dug == 0, "a corps that marches has no ditches")
+
+
+func test_the_gauge_of_each_state() -> void:
+	var c := Campaign.begin("friant", 5)
+	Temper.tilt(c, 0, -9.0)
+	ok(c.temper[0] == 0.0, "élan has a floor")
+	var will: float = c.will[0]
+	Temper.week(c)
+	ok(c.will[0] < will, "Paris loses heart without it")
+	ok(Temper.block(c, 0, "bulletin") != "" and not Temper.act(c, 0, "bulletin"), "no bulletin without élan")
+	c.temper[0] = 5.0
+	Temper.share(c)
+	var a: CampaignArmy = c.own_armies(0)[0]
+	ok(a.boons(a.regiments[0]).get("steel", 1.0) > 1.04, "it reaches the regiments")
+	will = c.will[0]
+	ok(Temper.act(c, 0, "bulletin") and c.will[0] > will and c.temper[0] == 3.0, "a bulletin")
+	ok(not Temper.act(c, 0, "bulletin"), "but not two")
+	ok(Temper.act(c, 0, "night") and c.night, "a night march")
+	var d := Campaign.begin("charles", 5, true, 1)
+	d.temper[1] = 0.0
+	var corps: CampaignArmy = d.own_armies(1)[0]
+	corps.steps = 1
+	corps.tired = 0
+	ok(Campaign.neighbors(corps.at).all(func(t): return not d.can_march(corps, t)), "without order there is no forced march")
+	d.temper[1] = 5.0
+	d.own_armies(1)[1].dug = 0
+	ok(Temper.act(d, 1, "redoubts") and d.own_armies(1)[1].dug == 2, "redoubts")
+	var e := Campaign.from_dict(d.to_dict())
+	ok(e.temper == d.temper and e.acted == d.acted and e.own_armies(1)[1].dug == 2, "all of it is saved")
+
+
+func test_the_dutch_open_the_sluices() -> void:
+	var c := _dutch()
+	var t: String = Temper.wet(c)[0]
+	var tax := Purse.income(c)
+	var gold: int = c.purse.gold
+	ok(Temper.act(c, 1, "sluices", t) and c.flooded.has(t) and c.purse.gold < gold, "%s is flooded" % t)
+	ok(Purse.income(c) < tax, "and pays no more taxes")
+	var a: CampaignArmy = c.own_armies(0)[0]
+	var own: CampaignArmy = c.own_armies(1)[0]
+	for x in c.armies:
+		if x.at == t:
+			x.at = ""
+	var next: String = Campaign.neighbors(t)[0]
+	a.at = next
+	a.steps = 0
+	ok(not c.can_march(a, t), "the French cannot march in")
+	a.at = "liege"
+	own.at = next
+	own.steps = 0
+	ok(c.can_march(own, t), "the Dutch can")
+	for i in Temper.FLOOD:
+		Temper.week(c)
+	ok(c.flooded.is_empty() and not t in Temper.wet(c), "the water falls, and does not come twice")
+	c.temper[1] = 5.0
+	ok(Temper.boons(c, 1).nerve < 1.0, "Orange steadies the men")
+	c.temper[1] = -5.0
+	ok(Temper.taxes(c) == 10 and Temper.boons(c, 1).nerve > 1.0, "the regents bring money")
+	Campaign.use("1809")
+
+
+func test_the_hague_has_twelve_instructions() -> void:
+	var c := _dutch()
+	ok(Orders.any(c) and range(3).all(func(k): return Orders.on(k, 1).size() == 4), "three roads of four")
+	c.week = 6
+	c.drowned = ["sluis", "hulst"]
+	c.purse.credit = 90.0
+	c.purse.gold = 400
+	c.temper[1] = 5.0
+	c.purse.hired = [{"id": "mansbach", "here": true, "army": 0}, {"id": "donop", "here": true, "army": 0}]
+	for t in ["antwerp", "namur", "liege"]:
+		c.owner[t] = 1
+	for a in c.own_armies(1):
+		a.reforms = ["live_fire"]
+		for r in a.regiments:
+			r.honors = ["Lauffeld"]
+	c.own_armies(1)[0].fight = {"week": 0, "won": true, "holding": true, "stood": true}
+	c.own_armies(1)[0].wins = 1
+	for i in 6:
+		c.check_orders()
+	var all := Orders.LIST.keys().filter(func(id): return Orders.LIST[id].get("war", "") == "1747")
+	ok(all.size() == 12 and all.all(func(id): return id in c.deeds), "all can be done: %s" % [c.deeds])
+	Campaign.use("1809")
+
+
+func test_a_word_of_command() -> void:
+	var b := Scenarios.start(Scenarios.LIST.keys()[0], 3)
+	var foot: Regiment = b.units.filter(func(r): return r.side == 0 and r.arm == Formations.Arm.LINE_INFANTRY)[0]
+	var cold := foot.boon("steel")
+	ok(Temper.voice(b, 0) == "fr" and Temper.voice(b, 1) == "au", "each side has its own")
+	var who := b.order_cry(0)
+	ok(foot in who and foot.boon("steel") > cold * 1.2 and b.cries[0] == 1, "the foot hears it")
+	ok(b.order_cry(0).is_empty(), "the next must wait")
+	var copy := Battle.from_dict(b.to_dict())
+	ok(copy.cries == b.cries and copy.unit(foot.id).cry == foot.cry, "it is saved")
+	var tired := foot.fatigue
+	b.time += 41.0
+	b._hush(foot)
+	ok(foot.cry.is_empty() and foot.fatigue > tired, "it ends, and the men are tired")
+	b.time += 60.0
+	ok(not b.order_cry(0).is_empty() and not b.can_cry(0), "twice in a battle")
+	for id in Temper.CRIES:
+		ok(Temper.CRIES[id].arms.size() > 0 and Temper.CRIES[id].text != "", id)
+
+
+func test_austrian_batteries_have_more_guns() -> void:
+	var c := Campaign.begin("friant", 5)
+	var fr: Dictionary = c.own_armies(0)[0].regiments.filter(func(r): return r.arm == Formations.Arm.ARTILLERY)[0]
+	var au: Dictionary = c.own_armies(1)[0].regiments.filter(func(r): return r.arm == Formations.Arm.ARTILLERY)[0]
+	ok(au.full > fr.full, "%d and %d men" % [au.full, fr.full])
+	ok(Nations.boon(Nations.of("au_gun"), Formations.Arm.ARTILLERY, "aim") < Nations.boon(Nations.of("fr_gun"), Formations.Arm.ARTILLERY, "aim"), "with a lighter punch")
