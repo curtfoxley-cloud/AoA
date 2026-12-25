@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>The Age of Armies</title>
+<meta name="claude:search" content="A playable strategy game set in 1809. The player leads two French armies across a campaign map of Germany, Austria and Italy, and fights their battles in real time against Austrians run by the computer. Works with a controller, mouse and keyboard, or touch. A 3D field with formations, flags and musket smoke, in the spirit of Total War battles.">
+<style>
+html,body{margin:0;height:100%;background:#1c2233;color:#efe6d0;font:18px/1.45 Georgia,serif;overflow:hidden;touch-action:none}
+canvas{display:block;position:absolute;inset:0;width:100%;height:100%;outline:none}
+#load{position:absolute;inset:0;display:grid;place-content:center;gap:14px;padding:24px;background:#1c2233;text-align:center}
+#load h1{margin:0;font-size:38px;font-weight:400}
+#load p{margin:0;max-width:34em}
+progress{width:min(420px,80vw);height:10px;margin:auto;accent-color:#d59a1c}
+#turn{display:none;position:absolute;inset:auto 0 0;padding:10px;background:#efe6d0;color:#1c2233;text-align:center;pointer-events:none}
+@media (orientation:portrait) and (max-width:700px){#turn{display:block;animation:away .6s 6s forwards}}
+@keyframes away{to{opacity:0;visibility:hidden}}
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0">This browser cannot show the game.</canvas>
+<div id="load"><h1>The Age of Armies</h1><progress id="bar" max="1" value="0"></progress><p id="note">Loading 60 MB. The first load takes a while.</p></div>
+<div id="turn">Turn your phone sideways to play.</div>
+<script>
+{
+  // The engine is one 38 MB file. It is stored in two parts, because the host limits file size.
+  // This hands the engine loader a single stream made from both.
+  const real = window.fetch.bind(window);
+  window.fetch = (url, opts) => {
+    // The game data travels as base64 text, a type that every host serves.
+    if (String(url.url || url).endsWith('game.pck')) return real('game.txt').then(async r => {
+      if (!r.ok) throw new Error('game.txt: ' + r.status);
+      return new Response(Uint8Array.from(atob((await r.text()).trim()), c => c.charCodeAt(0)));
+    });
+    if (!String(url.url || url).endsWith('index.wasm')) return real(url, opts);
+    const parts = ['engine-1.wasm', 'engine-2.wasm'].map(p => real(p).then(r => {
+      if (!r.ok) throw new Error(p + ': ' + r.status);
+      return r;
+    }));
+    const body = new ReadableStream({
+      async start(out) {
+        try {
+          for (const p of parts) {
+            const read = (await p).body.getReader();
+            for (let c; !(c = await read.read()).done;) out.enqueue(c.value);
+          }
+          out.close();
+        } catch (e) { out.error(e); }
+      }
+    });
+    return Promise.resolve(new Response(body, {headers: {'Content-Type': 'application/wasm'}}));
+  };
+}
+</script>
+<script src="index.js"></script>
+<script>
+{
+  const bar = document.getElementById('bar'), note = document.getElementById('note');
+  const fail = e => { note.textContent = 'The game could not start: ' + (e && e.message || e); bar.remove(); };
+  const engine = new Engine({canvas: document.getElementById('canvas'), canvasResizePolicy: 2, executable: 'index', mainPack: 'game.pck', focusCanvas: true, args: [], experimentalVK: false, fileSizes: {'index.wasm': __WASM__, 'game.pck': __PCK__}});
+  const missing = Engine.getMissingFeatures({threads: false});
+  if (missing.length) fail(missing.join(', '));
+  else engine.startGame({onProgress: (now, all) => { if (all) bar.value = now / all; }}).then(() => document.getElementById('load').remove(), fail);
+}
+</script>
+</body>
+</html>

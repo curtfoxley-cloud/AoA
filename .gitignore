@@ -1,0 +1,7 @@
+# Godot rebuilds these
+.godot/
+
+# Exported games
+build/
+
+__pycache__/

@@ -1,0 +1,58 @@
+class_name Region
+extends RefCounted
+## What sets one part of Europe apart from another: its light, its ground and its buildings.
+## Trees, plants and house walls are sheets named after the region. See TREES, PLANTS and HOUSES in tools/art/build.py.
+## Every region keeps to the one engraved style. Only the colors, the light and the plants change.
+##
+## sky, fog       color of the far paper, and where the haze starts and ends (metres)
+## sun            color, strength, and direction (pitch, yaw). A low sun throws long shadows.
+## shade          color and depth of the shadows figures throw
+## tint, color, dark   the finishing pass: tint of the light, how much color is left, how far the darks sink
+## wash           ground colors: pasture, meadow, wheat, plough, stubble, woods, village yard, bare mud
+## mud            how much of the grass is worn away
+## crops          kinds of farm plot, drawn by lot. The numbers are the kinds in tools/bake_ground.gd.
+## wheat, hedges  whether wheat stands tall, and how many field edges in five have a hedge
+## water          color of rivers
+## church         "onion" for the domes of the Danube lands, "tower" for an Italian bell tower
+
+const ALL := {
+	# High summer on the Danube plain.
+	"danube": {
+		"sky": "e6dfca", "fog": Vector2(420, 1500), "sun": "fff4dc", "power": 0.15, "ambient": 0.62, "from": Vector2(-0.80, -1.0), "shade": Color(0.24, 0.18, 0.15, 0.42),
+		"tint": Vector3(0.84, 0.80, 0.72), "color": 0.74, "dark": 1.34,
+		"wash": [Vector3(0.735, 0.720, 0.500), Vector3(0.785, 0.745, 0.500), Vector3(0.860, 0.710, 0.430), Vector3(0.690, 0.560, 0.430), Vector3(0.835, 0.735, 0.510), Vector3(0.590, 0.600, 0.400), Vector3(0.640, 0.545, 0.425), Vector3(0.52, 0.43, 0.32)],
+		"mud": 1.0, "crops": [0, 1, 2, 0, 4, 1, 0, 3, 0, 1], "wheat": true, "hedges": 2, "church": "onion", "water": Vector3(0.52, 0.60, 0.54),
+	},
+	# The Venetian plain in May: low warm light, green corn, dry pale roads.
+	"veneto": {
+		"sky": "ecd9b0", "fog": Vector2(480, 1700), "sun": "ffd99a", "power": 0.26, "ambient": 0.60, "from": Vector2(-0.52, 0.95), "shade": Color(0.27, 0.17, 0.12, 0.46),
+		"tint": Vector3(0.86, 0.78, 0.64), "color": 0.72, "dark": 1.34,
+		"wash": [Vector3(0.715, 0.720, 0.430), Vector3(0.690, 0.720, 0.400), Vector3(0.700, 0.720, 0.390), Vector3(0.790, 0.620, 0.440), Vector3(0.860, 0.760, 0.510), Vector3(0.560, 0.590, 0.350), Vector3(0.760, 0.650, 0.480), Vector3(0.66, 0.53, 0.37)],
+		"mud": 0.6, "crops": [2, 1, 2, 0, 3, 1, 0, 3, 2, 4], "wheat": true, "hedges": 1, "church": "tower", "water": Vector3(0.50, 0.63, 0.58),
+	},
+	# Bavaria in a cold April: flat grey light, haze, last year's grass and deep mud.
+	"bavaria": {
+		"sky": "c9cac3", "fog": Vector2(330, 1300), "sun": "e4ebf0", "power": 0.05, "ambient": 0.66, "from": Vector2(-1.05, -0.6), "shade": Color(0.17, 0.17, 0.19, 0.27),
+		"tint": Vector3(0.77, 0.79, 0.79), "color": 0.60, "dark": 1.28,
+		"wash": [Vector3(0.740, 0.690, 0.510), Vector3(0.700, 0.670, 0.480), Vector3(0.620, 0.680, 0.470), Vector3(0.560, 0.450, 0.360), Vector3(0.770, 0.700, 0.530), Vector3(0.510, 0.520, 0.410), Vector3(0.560, 0.490, 0.410), Vector3(0.42, 0.35, 0.28)],
+		"mud": 1.05, "crops": [3, 0, 3, 1, 4, 0, 2, 3, 0, 2], "wheat": false, "hedges": 1, "church": "onion", "water": Vector3(0.44, 0.50, 0.50),
+	},
+}
+
+static var name := "danube"
+static var now: Dictionary = ALL.danube
+
+
+static func enter(which: String) -> void:
+	name = which
+	now = ALL[which]
+
+
+## A sheet drawn for this region, such as "trees".
+static func art(sheet: String) -> String:
+	return Style.art("%s_%s" % [sheet, name])
+
+
+## Where a shadow falls: direction on the ground, times its length per metre of height.
+static func shadow_fall() -> Vector2:
+	return Vector2(-sin(now.from.y), -cos(now.from.y)) / tan(-now.from.x)

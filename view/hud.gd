@@ -1,0 +1,701 @@
+class_name Hud
+extends Control
+## Battle interface. It draws state and raises signals. It gives no orders itself.
+
+signal command(what: String)
+signal card(id: int)
+signal menu_choice(what: String)
+
+var on_map := false            # the campaign map covers the field
+var back_choice := ""          # what the back button chooses in the open menu
+
+var main: Node3D
+var font: Font
+var title_font: Font
+var cards: Array[UnitCard] = []
+var _bar: HBoxContainer
+var _cmds: HBoxContainer
+var _buttons := {}
+var _menu: PanelContainer
+var _menu_box: VBoxContainer
+var _feed: Array = []          # {text, col, until}
+var _news := 0.0
+var _stamps: Array = []        # notes on the ground: {text, at, col, ok, born}
+
+
+func setup(m: Node3D) -> void:
+	main = m
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	mouse_filter = MOUSE_FILTER_IGNORE
+	font = load("res://assets/fonts/AlegreyaSans-Bold.ttf")
+	title_font = load("res://assets/fonts/Alegreya.ttf")
+	theme = _theme()
+	_bar = HBoxContainer.new()
+	_bar.add_theme_constant_override("separation", 6)
+	_bar.set_anchors_and_offsets_preset(PRESET_CENTER_BOTTOM)
+	_bar.grow_horizontal = GROW_DIRECTION_BOTH
+	_bar.grow_vertical = GROW_DIRECTION_BEGIN
+	_bar.offset_bottom = -8
+	add_child(_bar)
+	_cmds = HBoxContainer.new()
+	_cmds.add_theme_constant_override("separation", 6)
+	_cmds.set_anchors_and_offsets_preset(PRESET_CENTER_BOTTOM)
+	_cmds.grow_horizontal = GROW_DIRECTION_BOTH
+	_cmds.grow_vertical = GROW_DIRECTION_BEGIN
+	_cmds.offset_bottom = -108
+	add_child(_cmds)
+	for c in ["form_1", "form_2", "form_3", "form_4", "charge", "halt", "fire", "clear", "add", "plays", "pause", "speed", "menu"]:
+		var b := Button.new()
+		b.focus_mode = FOCUS_NONE
+		b.custom_minimum_size = Vector2(0, 44)
+		b.pressed.connect(func(): command.emit(c))
+		b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS     # it acts when the finger comes down
+		_live(b)
+		_cmds.add_child(b)
+		_buttons[c] = b
+	_menu = PanelContainer.new()
+	_menu.set_anchors_and_offsets_preset(PRESET_CENTER)
+	_menu.grow_horizontal = GROW_DIRECTION_BOTH
+	_menu.grow_vertical = GROW_DIRECTION_BOTH
+	_menu.hide()
+	add_child(_menu)
+	_menu_box = VBoxContainer.new()
+	_menu_box.add_theme_constant_override("separation", 8)
+	_menu.add_child(_menu_box)
+
+
+func _theme() -> Theme:
+	var t := Theme.new()
+	t.default_font = font
+	t.default_font_size = 20
+	var flat := func(bg: Color, edge: Color, w: int, pad: int) -> StyleBoxFlat:
+		var s := StyleBoxFlat.new()
+		s.bg_color = bg
+		s.border_color = edge
+		s.set_border_width_all(w)
+		s.set_corner_radius_all(3)
+		s.content_margin_left = pad
+		s.content_margin_right = pad
+		s.content_margin_top = pad * 0.5
+		s.content_margin_bottom = pad * 0.5
+		return s
+	t.set_stylebox("normal", "Button", flat.call(Palette.PAPER_DARK, Palette.INK_SOFT, 1, 12))
+	t.set_stylebox("hover", "Button", flat.call(Palette.PAPER, Palette.INK_SOFT, 1, 12))
+	t.set_stylebox("pressed", "Button", flat.call(Color("94855f"), Palette.INK, 2, 12))
+	t.set_stylebox("disabled", "Button", flat.call(Palette.PAPER, Palette.INK, 3, 12))
+	t.set_stylebox("focus", "Button", flat.call(Color(0, 0, 0, 0), Palette.FRANCE, 4, 12))
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		t.set_color(k, "Button", Palette.INK)
+	t.set_color("font_disabled_color", "Button", Palette.INK)
+	t.set_stylebox("panel", "PanelContainer", flat.call(Palette.PAPER, Palette.INK, 2, 34))
+	t.set_color("font_color", "Label", Palette.INK)
+	return t
+
+
+func new_battle() -> void:
+	for c in cards:
+		c.queue_free()
+	cards.clear()
+	_feed.clear()
+	_stamps.clear()
+	for r: Regiment in main.battle.units:
+		if r.side == 0:
+			var c := UnitCard.new(r)
+			c.pressed.connect(func(): card.emit(r.id))
+			c.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+			_live(c)
+			_bar.add_child(c)
+			cards.append(c)
+
+
+## A note at a place on the field. It says that an order registered, or that it did not.
+func stamp(text: String, at: Vector2, col: Color, ok: bool) -> void:
+	_stamps = [{"text": text, "at": at, "col": col, "ok": ok, "born": Time.get_ticks_msec()}]
+
+
+## A ring under the finger, from the first moment of a touch.
+func _draw_press() -> void:
+	var age: float = (Time.get_ticks_msec() - main.press_time) / 350.0
+	if main.input_kind == Controls.Kind.TOUCH and age < 1.0:
+		draw_arc(main.press_at, 22.0 + 26.0 * age, 0, TAU, 40, Color(1, 1, 1, 0.9 * (1.0 - age)), 5.0, true)
+
+
+func _draw_stamps() -> void:
+	var now := Time.get_ticks_msec()
+	_stamps = _stamps.filter(func(s): return now - s.born < 2200)
+	for s in _stamps:
+		var top: Vector3 = main.field.at(s.at, 2.0)
+		var p: Vector2 = main.camera.unproject_position(top) if not main.camera.is_position_behind(top) else size * 0.5
+		var age: float = (now - s.born) / 2200.0
+		var w := font.get_string_size(s.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x + 52.0
+		# It stays on the screen, clear of the bars and of the finger.
+		p.x = clampf(p.x - w * 0.5, 8.0, size.x - w - 8.0)
+		p.y = clampf(p.y - 74.0 - 10.0 * minf(1.0, age * 6.0), 128.0, size.y - 200.0)
+		var fade := minf(1.0, (1.0 - age) * 4.0)
+		draw_rect(Rect2(p, Vector2(w, 36)), Color(s.col, fade))
+		draw_rect(Rect2(p, Vector2(w, 36)), Color(1, 1, 1, fade), false, 2.0)
+		var c := p + Vector2(20, 18)
+		if s.ok:
+			draw_polyline(PackedVector2Array([c + Vector2(-8, 0), c + Vector2(-2, 7), c + Vector2(9, -7)]), Color(1, 1, 1, fade), 4.0)
+		else:
+			draw_line(c - Vector2(7, 7), c + Vector2(7, 7), Color(1, 1, 1, fade), 4.0)
+			draw_line(c + Vector2(-7, 7), c + Vector2(7, -7), Color(1, 1, 1, fade), 4.0)
+		_text(p + Vector2(38, 26), s.text, 22, Color(1, 1, 1, fade))
+
+
+## Makes a button answer the moment it goes down: a click, and a flash that fades.
+func _live(b: Button) -> void:
+	b.button_down.connect(func():
+		main.sound.play("tap")
+		b.self_modulate = Color(1.5, 1.4, 1.1)
+		b.create_tween().tween_property(b, "self_modulate", Color.WHITE, 0.25))
+
+
+## The cards of newly picked regiments jump.
+func jump(ids: Array) -> void:
+	for c in cards:
+		if c.r.id in ids:
+			c.lift = 1.0
+
+
+## True where the bars at the bottom lie. A press that misses a button by a little must not send men there.
+func covers(p: Vector2) -> bool:
+	return _bar.get_global_rect().grow(8.0).has_point(p) or _cmds.get_global_rect().grow(8.0).has_point(p)
+
+
+func say(text: String, col := Palette.INK) -> void:
+	_feed.append({"text": text, "col": col, "until": Time.get_ticks_msec() + 7000})
+	if _feed.size() > 4:
+		_feed.pop_front()
+
+
+# --- Menus ------------------------------------------------------------------
+
+func menu_open() -> bool:
+	return _menu.visible
+
+
+func close_menu() -> void:
+	_menu.hide()
+
+
+## lines: Array of strings. choices: Array of [key, label].
+func open_menu(title: String, lines: Array, choices: Array, table: Array = [], wait := 0.0, tall := false) -> void:
+	back_choice = ""
+	_menu_box.add_theme_constant_override("separation", 8)
+	for c in _menu_box.get_children():
+		_menu_box.remove_child(c)
+		c.queue_free()
+	var h := Label.new()
+	h.text = title
+	h.add_theme_font_override("font", title_font)
+	h.add_theme_font_size_override("font_size", 44)
+	_menu_box.add_child(h)
+	for l in lines:
+		var t := Label.new()
+		t.text = l
+		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		t.custom_minimum_size.x = 640
+		_menu_box.add_child(t)
+	if not table.is_empty():
+		var g := GridContainer.new()
+		g.columns = table[0].size()
+		g.add_theme_constant_override("h_separation", 26)
+		for row in table:
+			for cell in row:
+				var t := Label.new()
+				t.text = str(cell)
+				t.add_theme_font_size_override("font_size", 18)
+				g.add_child(t)
+		_menu_box.add_child(g)
+	var row: BoxContainer = VBoxContainer.new() if tall else HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	_menu_box.add_child(row)
+	for c in choices:
+		var b := Button.new()
+		b.text = c[1]
+		b.custom_minimum_size = Vector2(130, 50)
+		b.pressed.connect(func(): menu_choice.emit(c[0]))
+		_live(b)
+		row.add_child(b)
+		if tall and c.size() > 2:
+			# A choice with its price below it.
+			b.custom_minimum_size = Vector2(700, 68)
+			for part in [[c[1], 23, Palette.INK, 6], [c[2], 18, Palette.INK_SOFT, 36]]:
+				var t := Label.new()
+				t.text = part[0]
+				t.position = Vector2(18, part[3])
+				t.add_theme_font_size_override("font_size", part[1])
+				t.add_theme_color_override("font_color", part[2])
+				t.mouse_filter = MOUSE_FILTER_IGNORE
+				b.add_child(t)
+			b.text = ""
+	_menu.show()
+	_centre_menu.call_deferred()
+	# A result can appear while a button is being pressed. The wait stops an accidental choice.
+	if wait > 0.0:
+		await get_tree().create_timer(wait).timeout
+	if is_instance_valid(row) and row.is_inside_tree() and row.get_child_count() > 0:
+		(row.get_child(0) as Button).grab_focus.call_deferred()
+
+
+## A page of history. It can be left with one press.
+func open_history(title: String, page: Dictionary, back: Array) -> void:
+	open_menu(title, page.text, [back], [], 0.0)
+	back_choice = back[0]
+	var at := page.text.size() as int + 1
+	for w in page.words:
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", 0)
+		for part in [["\u201c%s\u201d" % w[0], title_font, 24, Palette.INK], [w[1], font, 17, Palette.INK_SOFT]]:
+			var t := Label.new()
+			t.text = part[0]
+			t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			t.custom_minimum_size.x = 640
+			t.add_theme_font_override("font", part[1])
+			t.add_theme_font_size_override("font_size", part[2])
+			t.add_theme_color_override("font_color", part[3])
+			box.add_child(t)
+		_menu_box.add_child(box)
+		_menu_box.move_child(box, at)
+		at += 1
+
+
+## The playbook. Cards stand in rows of four, and the suggested play has the focus.
+func open_plays(ids: Array, suggested: String, current: String, who: String) -> void:
+	open_menu(Playbook.MANY, [who], [["resume", "Back"]] + ([["play:", "End the " + Playbook.ONE]] if current != "" else []))
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	var first: PlayCard = null
+	for id in ids:
+		var c := PlayCard.new(id, "In use" if id == current else ("Suggested" if id == suggested else ""), title_font)
+		c.pressed.connect(func(): menu_choice.emit("play:" + id))
+		_live(c)
+		grid.add_child(c)
+		if first == null or id == suggested:
+			first = c
+	_menu_box.add_child(grid)
+	_menu_box.move_child(grid, 2)
+	first.grab_focus.call_deferred()
+
+
+## The Emperor's orders: three roads side by side, each read from the top down.
+func open_orders(c: Campaign, focus_on := "") -> void:
+	open_menu("Orders from the Emperor", ["Do the deed and the reward is yours, early or late. Promise a date, and you stake your will to fight on it. Your will: %d." % ceili(c.will[0])], [["campaign:map", "Back to the map"]])
+	_menu_box.add_theme_constant_override("separation", 6)
+	(_menu_box.get_child(1) as Label).custom_minimum_size.x = 1160
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	for road in 3:
+		var t := Label.new()
+		t.text = Orders.ROADS[road]
+		t.add_theme_font_override("font", title_font)
+		t.add_theme_font_size_override("font_size", 24)
+		grid.add_child(t)
+	var first: OrderCard = null
+	for row in 4:
+		for road in 3:
+			var id: String = Orders.on(road)[row]
+			var card := OrderCard.new(id, c, title_font)
+			card.pressed.connect(func(): menu_choice.emit("campaign:order:" + id))
+			_live(card)
+			grid.add_child(card)
+			if id == focus_on or (first == null and OrderCard.state(c, id) in ["open", "promised"]):
+				first = card
+	_menu_box.add_child(grid)
+	_menu_box.move_child(grid, 2)
+	back_choice = "campaign:map"
+	if first == null:
+		first = grid.get_child(3)
+	first.grab_focus.call_deferred()
+
+
+## The three German courts side by side. A press on one opens what can be said to it.
+func open_courts(c: Campaign, focus_on := "") -> void:
+	open_menu("The Confederation of the Rhine", ["The Emperor protects these kings, and they lend him their armies. They stay while it pays. The mark under each bar shows where trust is heading."],
+		[["campaign:map", "Back to the map"], ["campaign:nations", "How each nation fights"]])
+	(_menu_box.get_child(1) as Label).custom_minimum_size.x = 1160
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var first: CourtCard = null
+	for id in Courts.LIST:
+		var card := CourtCard.new(id, c, title_font)
+		card.pressed.connect(func(): menu_choice.emit("campaign:court:" + id))
+		_live(card)
+		row.add_child(card)
+		if first == null or id == focus_on:
+			first = card
+	_menu_box.add_child(row)
+	_menu_box.move_child(row, 2)
+	back_choice = "campaign:map"
+	first.grab_focus.call_deferred()
+
+
+## The ministry: every reform on one sheet, in three rows of three.
+func open_reforms(c: Campaign, focus_on := "") -> void:
+	var lines := ["Your will to fight: %d. One decree runs at a time." % ceili(c.will[0])]
+	if c.shaken[0] > 0:
+		lines[0] += " After the defeat nobody defends the old ways, so a decree costs half the will."
+	else:
+		lines[0] += " An army drills a reform when it spends a week in a town without a march."
+	var theirs: Array = c.decreed[1].map(func(id): return Reforms.LIST[id].name)
+	if not c.decree[1].is_empty():
+		theirs.append(Reforms.LIST[c.decree[1].id].name + " (under way)")
+	open_menu("Reforms", lines, [["campaign:map", "Back to the map"], ["campaign:nations", "How each nation fights"]])
+	_menu_box.add_theme_constant_override("separation", 6)
+	(_menu_box.get_child(1) as Label).custom_minimum_size.x = 1160
+	var foe := Label.new()
+	foe.text = "Austria's reforms: %s." % (", ".join(theirs) if not theirs.is_empty() else "none yet")
+	_menu_box.add_child(foe)
+	_menu_box.move_child(foe, 2)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	var first: ReformCard = null
+	for id in Reforms.of(0):
+		var card := ReformCard.new(id, c, title_font)
+		card.pressed.connect(func(): menu_choice.emit("campaign:reform:" + id))
+		_live(card)
+		grid.add_child(card)
+		if first == null or id == focus_on:
+			first = card
+	_menu_box.add_child(grid)
+	_menu_box.move_child(grid, 3)
+	back_choice = "campaign:map"
+	first.grab_focus.call_deferred()
+
+
+## The camp between two battles.
+## The camp of a division. On the campaign map it is an army's camp, and the choices lead back to the map.
+func open_camp(war: Division, focus_on := 0) -> void:
+	var short := war as War
+	var g: Dictionary = war.general
+	var kinds: Array = g.traits.map(func(t): return "%s: %s" % [t[0], t[1].to_lower().trim_suffix(".")])
+	open_menu("Camp, %s" % short.when() if short else "Camp of the %s" % war.title, ["General %s. %s." % [g.name, ". ".join(kinds)]],
+		[["campaign:map", "Back to the map"], ["war:share", "Share out recruits"]] if short == null else [["war:march", "March to %s" % Scenarios.LIST[short.field()].name.replace("The ", "the ")], ["war:share", "Share out recruits"], ["war:rest", "Rest two weeks"], ["war:menu", "Menu"]])
+	_menu_box.add_theme_constant_override("separation", 6)
+	var info := Label.new()
+	_menu_box.add_child(info)
+	_menu_box.move_child(info, 2)
+	var both := HBoxContainer.new()
+	both.add_theme_constant_override("separation", 12)
+	_menu_box.add_child(both)
+	_menu_box.move_child(both, 3)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 4)
+	both.add_child(list)
+	var page := CampPage.new(war, title_font, font)
+	both.add_child(page)
+	var rows: Array[CampRow] = []
+	var line: HBoxContainer = _menu_box.get_child(4)
+	var fresh := func() -> void:
+		info.text = "Recruits left: %d. Those already planned join when the army marches, or when the week ends." % war.recruits if short == null else "%s   Victories %d, defeats %d. Three victories win the war.   Recruits left: %d" % [War.STAGES[short.stage][2], short.wins, short.defeats, war.recruits]
+		for r in rows:
+			r.queue_redraw()
+		page.queue_redraw()
+		if short:
+			(line.get_child(2) as Button).disabled = short.rested
+	for i in war.regiments.size():
+		var r := CampRow.new(war, i, title_font, font, main.input_kind == Controls.Kind.TOUCH)
+		r.shift.connect(func(d):
+			main.sound.play("tap" if war.give(i, d * CampRow.STEP) != 0 else "drop")
+			fresh.call())
+		r.focus_entered.connect(func():
+			page.i = i
+			page.queue_redraw())
+		r.pressed.connect(func(): menu_choice.emit("regiment:%d" % i))
+		_live(r)
+		list.add_child(r)
+		rows.append(r)
+	# Down from the last regiment always reaches March.
+	rows[-1].focus_neighbor_bottom = line.get_child(0).get_path()
+	if main.input_kind != Controls.Kind.TOUCH:
+		var hint := Label.new()
+		hint.text = "   ← →  recruits    %s  fill up" % Controls.prompt("act", main.input_kind)
+		line.add_child(hint)
+	(line.get_child(1) as Button).pressed.connect(fresh)
+	if short:
+		(line.get_child(2) as Button).pressed.connect(fresh)
+	else:
+		back_choice = "campaign:map"
+	fresh.call()
+	(func():
+		if is_instance_valid(line) and line.is_inside_tree():
+			if focus_on < 0:
+				(line.get_child(-1 - focus_on) as Button).grab_focus()
+			else:
+				rows[focus_on].grab_focus()).call_deferred()
+
+
+func _centre_menu() -> void:
+	_menu.reset_size()
+	# A tall menu shrinks to fit a small screen.
+	var k := minf(1.0, minf((size.x - 12.0) / _menu.size.x, (size.y - 12.0) / _menu.size.y))
+	_menu.scale = Vector2(k, k)
+	_menu.position = ((size - _menu.size * k) * 0.5).round()
+
+
+# --- Every frame ------------------------------------------------------------
+
+func refresh() -> void:
+	var busy: bool = menu_open() or on_map
+	_bar.visible = not busy
+	_cmds.visible = not busy
+	for c in cards:
+		c.chosen = c.r.id in main.selected
+		c.queue_redraw()
+	if not busy:
+		_refresh_buttons()
+	queue_redraw()
+
+
+func _label(action: String, text: String) -> String:
+	var p := Controls.prompt(action, main.input_kind) if Controls.PROMPT.has(action) else ""
+	return text if p == "" else p + "  " + text
+
+
+func _refresh_buttons() -> void:
+	var sel: Array = main.selection()
+	var forms: Array = main.form_choices()
+	for i in 4:
+		var b: Button = _buttons["form_%d" % (i + 1)]
+		b.visible = i < forms.size()
+		if b.visible:
+			b.text = _label("form_%d" % (i + 1), Formations.FORM[forms[i]].name)
+			var used := not sel.is_empty() and sel.all(func(r): return (r.next_form if r.changing() else r.form) == forms[i])
+			b.disabled = used
+	# With LT held, the D-pad picks groups.
+	_buttons.add.visible = main.input_kind == Controls.Kind.TOUCH
+	_buttons.clear.visible = main.input_kind == Controls.Kind.TOUCH and not sel.is_empty()
+	_buttons.clear.text = "Clear"
+	_buttons.add.toggle_mode = true
+	_buttons.add.text = "Group"
+	_buttons.add.button_pressed = main.add_lock
+	if main.adding() and not main._placing:
+		for i in 4:
+			var b: Button = _buttons["form_%d" % (i + 1)]
+			b.visible = true
+			b.disabled = false
+			b.text = _label("form_%d" % (i + 1), main.group_name(i))
+	var foe: Regiment = main.hovered_enemy()
+	var can := sel.any(func(r): return not r.is_artillery())
+	_buttons.charge.visible = can and (main.input_kind == Controls.Kind.TOUCH or foe != null)
+	_buttons.charge.text = _label("charge", "Charge")
+	_buttons.charge.button_pressed = main.charge_armed
+	_buttons.charge.toggle_mode = main.input_kind == Controls.Kind.TOUCH
+	_buttons.halt.visible = not sel.is_empty() and (main.input_kind == Controls.Kind.TOUCH or foe == null)
+	_buttons.halt.text = _label("charge", "Halt")
+	# With LT held, X means Hold fire, so Halt steps aside.
+	var shooters: Array = main.shooters()
+	_buttons.fire.visible = not shooters.is_empty()
+	_buttons.fire.text = _label("hold_fire", "Fire at will" if main.all_quiet() else "Hold fire")
+	_buttons.fire.modulate = Color(1.35, 1.2, 0.8) if main.all_quiet() else Color.WHITE
+	_buttons.plays.text = _label("plays", Playbook.MANY)
+	_buttons.pause.text = _label("pause", "Resume" if main.paused else "Pause")
+	# Orders given while time stands still wait for this button, so it pulses.
+	var wait_n: int = main.waiting.size() if main.paused else 0
+	_buttons.pause.modulate = Color.WHITE.lerp(Color(1.45, 1.35, 0.95), 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006)) if wait_n > 0 else Color.WHITE
+	_buttons.speed.text = _label("fast", "Fast" if main.fast_lock else "Speed")
+	_buttons.menu.text = _label("menu", "Menu")
+
+
+func _draw() -> void:
+	if main == null or main.battle == null:
+		return
+	if menu_open():
+		draw_rect(Rect2(Vector2.ZERO, size), Color(Palette.INK, 0.35))
+		return
+	if on_map:
+		return
+	_draw_marks()
+	_draw_top()
+	_draw_feed()
+	_draw_detail()
+	_draw_stamps()
+	_draw_press()
+	if main.input_kind != Controls.Kind.TOUCH:
+		_draw_reticle()
+
+
+func _text(p: Vector2, s: String, px: int, col: Color, w := -1.0, al := HORIZONTAL_ALIGNMENT_LEFT, f: Font = null) -> void:
+	draw_string(f if f else font, p, s, al, w, px, col)
+
+
+func _draw_marks() -> void:
+	var cam: Camera3D = main.camera
+	for i in main.battle.held.size():
+		var key: Dictionary = main.battle.terrain.keys[i]
+		var top: Vector3 = main.field.at(key.pos, 24.0)
+		if cam.is_position_behind(top):
+			continue
+		var p := cam.unproject_position(top).round()
+		if not Rect2(-60, 130, size.x + 120, size.y).has_point(p):
+			continue
+		_flag(p, main.battle.held[i], 1.7)
+		var label: String = key.name.capitalize() if key.name.length() < 4 else key.name.trim_prefix("the ").capitalize()
+		var lw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+		draw_rect(Rect2(p.x - lw * 0.5 - 5, p.y + 2, lw + 10, 21), Color(Palette.PAPER, 0.85))
+		_text(Vector2(p.x - lw * 0.5, p.y + 18), label, 17, Palette.INK)
+	for r: Regiment in main.battle.units:
+		if not main.troops.seen(r):
+			continue
+		var w: Vector3 = main.field.at(r.pos, 15.0)
+		if cam.is_position_behind(w):
+			continue
+		var p := cam.unproject_position(w).round()
+		if not Rect2(-40, 40, size.x + 80, size.y).has_point(p):
+			continue
+		var box := Rect2(p - Vector2(26, 40), Vector2(52, 34))
+		var hot: bool = r.id in main.selected or r == main.hovered
+		var ink := Color.WHITE if r.side == 0 else Palette.INK
+		var bg := Palette.side(r.side)
+		if r.state == Regiment.State.ROUTING:
+			bg = Color("e9e6dd")
+			ink = Palette.BAD
+		draw_rect(box.grow(4.0 if hot else 2.0), Color.WHITE if hot else Color(Palette.INK, 0.85))
+		draw_rect(box, bg)
+		UnitCard.icon_for(self, r.arm, Rect2(box.position + Vector2(12, 5), Vector2(28, 17)), ink)
+		draw_rect(Rect2(box.position + Vector2(3, 26), Vector2(46, 6)), Palette.INK)
+		draw_rect(Rect2(box.position + Vector2(3, 26), Vector2(46 * clampf(r.morale / 100.0, 0, 1), 6)), Palette.morale(r.morale).lightened(0.15))
+		draw_line(p - Vector2(0, 4), p + Vector2(0, 8), Color(Palette.INK, 0.7), 2.0)
+		if hot or r.state != Regiment.State.STEADY:
+			var tag := r.name if r.state == Regiment.State.STEADY else Palette.morale_word(r)
+			var tw := font.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+			draw_rect(Rect2(p.x - tw * 0.5 - 6, p.y - 68, tw + 12, 23), Color(Palette.PAPER, 0.94))
+			_text(Vector2(p.x - tw * 0.5, p.y - 51), tag, 18, Palette.INK)
+
+
+func _draw_top() -> void:
+	var b: Battle = main.battle
+	var w := 330.0
+	for s in 2:
+		var x := 10.0 if s == 0 else size.x - w - 10.0
+		draw_rect(Rect2(x, 8, w, 48), Color(Palette.PAPER, 0.94))
+		_text(Vector2(x + 10, 29), "France" if s == 0 else "Austria", 20, Palette.INK)
+		var st := b.strength(s)
+		_text(Vector2(x + 10, 29), "%d%% in the fight" % roundi(st * 100), 18, Palette.INK_SOFT, w - 20, HORIZONTAL_ALIGNMENT_RIGHT)
+		draw_rect(Rect2(x + 10, 38, w - 20, 9), Color(Palette.INK, 0.25))
+		draw_rect(Rect2(x + 10, 38, (w - 20) * st, 9), Palette.side(s))
+		# The notch is the breaking point.
+		draw_rect(Rect2(x + 9 + (w - 20) * b.break_point(s), 35, 3, 15), Palette.INK)
+	var mid := size.x * 0.5
+	var label := "Paused" if main.paused else ("%d×" % main.speed_now())
+	draw_rect(Rect2(mid - 95, 8, 190, 48), Color(Color("b8975c") if main.paused else Palette.PAPER, 0.94))
+	_text(Vector2(mid - 95, 40), "%d:%02d   %s" % [int(b.time) / 60, int(b.time) % 60, label], 24, Palette.INK, 190, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+	_draw_keys(mid)
+	var c: AICommander = b.current_play(0)
+	if c:
+		var text := "%s. %s" % [Playbook.read(c.play).name, c.status()]
+		var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x + 24
+		draw_rect(Rect2(mid - tw * 0.5, 90, tw, 28), Color(Palette.PAPER, 0.94))
+		draw_rect(Rect2(mid - tw * 0.5, 90, tw, 3), Palette.FRANCE)
+		_text(Vector2(mid - tw * 0.5 + 12, 111), text, 19, Palette.INK)
+	if main.paused and not main.waiting.is_empty():
+		var n: int = main.waiting.size()
+		var how := "Tap Resume" if main.input_kind == Controls.Kind.TOUCH else "Press " + Controls.prompt("pause", main.input_kind)
+		var line := "%d regiment%s ready. %s to carry out the orders." % [n, "" if n == 1 else "s", how]
+		var lw := font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 24
+		var ly := 122.0 if c else 92.0
+		draw_rect(Rect2(mid - lw * 0.5, ly, lw, 30), Color(Palette.FRANCE, 0.95))
+		_text(Vector2(mid - lw * 0.5 + 12, ly + 22), line, 20, Color.WHITE)
+
+
+## One flag for each piece of key ground, and the clock when one army holds all of it.
+func _draw_keys(mid: float) -> void:
+	var b: Battle = main.battle
+	var n := b.held.size()
+	if n == 0:
+		return
+	var left := b.hold_left()
+	var w := n * 34.0 + 10.0
+	if left >= 0.0:
+		var who := "France" if b.held[0] == 0 else "Austria"
+		var text := "%s wins in %d:%02d" % [who, ceili(left) / 60, ceili(left) % 60]
+		w += font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x + 14.0
+		draw_rect(Rect2(mid - w * 0.5, 58, w, 28), Color(Palette.PAPER, 0.94))
+		_text(Vector2(mid - w * 0.5 + n * 34.0 + 10.0, 79), text, 19, Palette.GOOD if b.held[0] == 0 else Palette.BAD)
+	else:
+		draw_rect(Rect2(mid - w * 0.5, 58, w, 28), Color(Palette.PAPER, 0.94))
+	for i in n:
+		_flag(Vector2(mid - w * 0.5 + 13.0 + i * 34.0, 83), b.held[i], 1.0)
+
+
+func _flag(foot: Vector2, side: int, k: float) -> void:
+	var col := Palette.side(side) if side >= 0 else Color("e9e6dd")
+	draw_line(foot, foot - Vector2(0, 21) * k, Palette.INK, 2.0 * k)
+	var r := Rect2(foot - Vector2(-1, 21) * k, Vector2(17, 12) * k)
+	draw_rect(r, col)
+	draw_rect(r, Palette.INK, false, 1.5)
+
+
+func _draw_feed() -> void:
+	var now := Time.get_ticks_msec()
+	_feed = _feed.filter(func(e): return e.until > now)
+	var y := 66.0
+	for e in _feed:
+		var tw := font.get_string_size(e.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+		draw_rect(Rect2(10, y, tw + 26, 28), Color(Palette.PAPER, 0.92))
+		draw_rect(Rect2(10, y, 5, 28), e.col)
+		_text(Vector2(23, y + 20), e.text, 20, Palette.INK)
+		y += 32.0
+
+
+func _draw_detail() -> void:
+	var r: Regiment = main.hovered
+	if r == null or r.id in main.selected and main.selected.size() == 1:
+		r = main.battle.unit(main.selected[0]) if main.selected.size() == 1 else r
+	if r == null or not main.troops.seen(r):
+		return
+	var w := 330.0
+	var x := size.x - w - 10.0
+	var tall := 168.0 if r.colonel != "" else 142.0
+	draw_rect(Rect2(x, 66, w, tall), Color(Palette.PAPER, 0.94))
+	draw_rect(Rect2(x, 66, 5, tall), Palette.side(r.side))
+	if r.colonel != "":
+		_text(Vector2(x + 16, 219), "Col. %s. %s" % [r.colonel, ["%s." % r.character, "Wounded.", "Killed."][r.fate]], 18, Palette.INK_SOFT if r.fate == 0 else Palette.BAD, w - 24)
+	_text(Vector2(x + 16, 92), r.name, 24, Palette.INK, w - 24, HORIZONTAL_ALIGNMENT_LEFT, title_font)
+	var xp := CampRow.grade(r.experience)
+	var tired := "Fresh" if r.fatigue < 0.25 else ("Winded" if r.fatigue < 0.6 else "Exhausted")
+	var order: String = ["Holding", "Moving", "Attacking", "Charging"][r.order]
+	if not r.melee_with.is_empty():
+		order = "In melee"
+	elif r.changing():
+		order = "Forming: %d s" % ceili(r.form_left)
+	elif r.recoil > 0.0:
+		order = "Falling back"
+	elif r.hold_fire and r.order == Regiment.Order.HOLD:
+		order = "Holding fire"
+	var form := r.form_name()
+	_text(Vector2(x + 16, 115), "%s, %s" % [Formations.ARM[r.arm].name, xp.to_lower()], 18, Palette.INK_SOFT)
+	_text(Vector2(x + 16, 141), "%d of %d men" % [r.men, r.max_men], 20, Palette.INK)
+	_text(Vector2(x + 180, 141), Palette.morale_word(r), 20, Palette.morale(r.morale).darkened(0.2))
+	_text(Vector2(x + 16, 167), form, 20, Palette.INK)
+	_text(Vector2(x + 180, 167), tired, 20, Palette.INK)
+	_text(Vector2(x + 16, 193), main.battle.terrain.kind_at(r.pos), 20, Palette.INK)
+	if r.side == 0:
+		_text(Vector2(x + 180, 193), order, 20, Palette.INK)
+
+
+func _draw_reticle() -> void:
+	if main.input_kind != Controls.Kind.PAD:
+		return
+	var c: Vector2 = main.reticle_point()
+	var col := Color.WHITE
+	if main.hovered:
+		col = Color("ffd98a") if main.hovered.side == 1 else Color("a9c4ff")
+	for k in [[Palette.INK, 6.0], [col, 3.0]]:
+		draw_arc(c, 17, 0, TAU, 32, k[0], k[1], true)
+		draw_circle(c, k[1] * 0.8, k[0])
+	var tip: String = main.act_hint()
+	if tip != "":
+		tip = _label("act", tip)
+		var tw := font.get_string_size(tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+		draw_rect(Rect2(c.x + 28, c.y + 10, tw + 14, 27), Color(Palette.INK, 0.82))
+		_text(Vector2(c.x + 35, c.y + 30), tip, 20, Color.WHITE)
