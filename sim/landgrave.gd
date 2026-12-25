@@ -31,7 +31,7 @@ const RECRUITS := 45          # each week, from the cantons
 const LEVY := [12, 5, 300]    # price, patience, men
 const RELIEF := [40, 8]       # price, patience
 const REST := 3               # weeks between two levies, or two gifts to the taxpayers
-const GRIEF := 0.010          # patience lost for one dead man
+const GRIEF := 0.018          # patience lost for one dead man
 const CALM := 0.8             # patience that comes back each week
 const LEAST_TRUST := 25.0
 const MORE := 1.33            # what "ask for more" asks for
@@ -39,7 +39,7 @@ const PRIZE := 15             # London's gift for a battle the corps wins
 const SPOILS := 2             # thalers for each point of worth of a town the corps takes
 const PEACE := 0.5            # share of the weekly pay that still comes if peace comes early
 const RUIN := 100             # what a French victory costs
-const FOUND := 0.10           # chance each week that a French contract comes to light
+const FOUND := 0.16           # chance each week that a French contract comes to light
 
 ## rate: against the base price. armies: where the regiment goes. note: pays nothing now, and a promise for later.
 const BUYERS := {
@@ -49,7 +49,7 @@ const BUYERS := {
 		"text": "Pays more than London, but late when the war goes badly."},
 	"ao": {"name": "Vienna", "army": ["batthyany"], "rate": 1.7, "trust": 60.0, "note": true,
 		"text": "Has no money. It writes a note that is worth more, and worth nothing if France wins."},
-	"fo": {"name": "Versailles", "army": ["saxe"], "rate": 1.75, "trust": 50.0, "secret": true,
+	"fo": {"name": "Versailles", "army": ["saxe"], "rate": 1.4, "trust": 50.0, "secret": true,
 		"text": "Pays best, and in secret. If the allies find out, London stops its subsidy and all three trust you less."},
 }
 
@@ -245,7 +245,7 @@ static func rent(c: Campaign, id: String, buyer: String, more := false) -> Strin
 	r.school = a.reforms.duplicate()
 	c.kassel.gold += o.levy
 	c.kassel.deals.append({"id": id, "buyer": buyer, "army": c.armies.find(host(c, buyer)), "left": TERM, "pay": o.pay, "note": o.note, "owed": 0, "late": 0, "here": false, "road": r})
-	c._tell("%s is on the road to %s." % [CORPS[id].name, c.armies[c.kassel.deals[-1].army].named() if buyer != "fo" else "an army nobody names"], a.at)
+	c._tell("On the road: %s, to %s." % [CORPS[id].name, c.armies[c.kassel.deals[-1].army].named() if buyer != "fo" else "an army nobody names"], a.at)
 	return "signed"
 
 
@@ -401,8 +401,9 @@ static func _exposed(c: Campaign) -> void:
 	c.kassel.exposed = true
 	c.kassel.subsidy = c.week + 4
 	for b in ["gb", "nl", "ao"]:
-		trust(c, b, -20.0)
-	c._tell("The allies know who fights in French pay. London stops its subsidy for four weeks.", "")
+		trust(c, b, -22.0)
+	c.shift_will(SEAT, -8.0)
+	c._tell("The allies know who fights in French pay. London stops its subsidy for four weeks, and the pastors of Hesse preach about Judas.", "")
 	if not c.coming.any(func(x): return x[1] == "hk_sold"):
 		c.coming.push_front([c.week, "hk_sold", c.armies.find(corps(c))])
 

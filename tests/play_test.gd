@@ -246,6 +246,47 @@ func _republic() -> void:
 	SaveGame.clear(SaveGame.CAMPAIGN_PATH)
 
 
+## The regent of Hesse-Kassel, with the pad alone.
+func _hesse() -> void:
+	SaveGame.clear(SaveGame.CAMPAIGN_PATH)
+	m._title()
+	m._menu_choice("campaign:new")
+	await wait(5)
+	for i in 3:
+		await tap(JOY_BUTTON_DPAD_DOWN)
+	await tap(JOY_BUTTON_A)
+	var c: Campaign = m.campaign
+	ok(c != null and c.lead == "hk", "the fourth choice is Hesse-Kassel")
+	await tap(JOY_BUTTON_A)
+	ok(m.map.visible and m.map.army() == Landgrave.corps(c), "A leads to the map, and the corps is picked")
+	await axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	await axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	await wait(5)
+	ok(m.hud.menu_open(), "RT opens the contracts")
+	for i in 3:
+		await tap(JOY_BUTTON_A)
+		await wait(5)
+	ok(Landgrave.deal(c, "mansbach").get("buyer", "") == "gb", "three presses rent a regiment to London")
+	await tap(JOY_BUTTON_A)
+	await wait(5)
+	await tap(JOY_BUTTON_B)
+	ok(not m.hud.menu_open(), "B closes the contracts")
+	var other := c.armies.filter(func(a): return a.side == 1 and not c.leads(a))[0] as CampaignArmy
+	m.map.act(other.at)
+	ok(m.map.army() == Landgrave.corps(c), "an allied army cannot be picked")
+	await tap(JOY_BUTTON_RIGHT_SHOULDER)
+	ok(m.map.army() == Landgrave.corps(c), "RB stays with the corps")
+	await tap(JOY_BUTTON_Y)
+	await wait(5)
+	ok(c.week == 1 or c.foes_move, "Y ends the week")
+	m._title()
+	m._menu_choice("campaign:continue")
+	await wait(5)
+	ok(m.campaign.lead == "hk" and m.campaign.kassel.deals.size() == 1, "the saved war comes back")
+	m._title()
+	SaveGame.clear(SaveGame.CAMPAIGN_PATH)
+
+
 func _fingers() -> void:
 	m.queue_free()
 	await wait()
@@ -704,5 +745,6 @@ func _go() -> void:
 	await _map()
 	await _austria()
 	await _republic()
+	await _hesse()
 	print("%d failed" % _failed)
 	quit(1 if _failed else 0)

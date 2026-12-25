@@ -2007,3 +2007,120 @@ func test_austrian_batteries_have_more_guns() -> void:
 	var au: Dictionary = c.own_armies(1)[0].regiments.filter(func(r): return r.arm == Formations.Arm.ARTILLERY)[0]
 	ok(au.full > fr.full, "%d and %d men" % [au.full, fr.full])
 	ok(Nations.boon(Nations.of("au_gun"), Formations.Arm.ARTILLERY, "aim") < Nations.boon(Nations.of("fr_gun"), Formations.Arm.ARTILLERY, "aim"), "with a lighter punch")
+
+
+func _kassel(at := 5) -> Campaign:
+	var c := Campaign.begin_kassel(at)
+	c.event = {}
+	return c
+
+
+func test_the_regent_rents_out_a_regiment() -> void:
+	var c := _kassel()
+	var a := Landgrave.corps(c)
+	ok(c.leads(a) and c.mine() == [a] and c.seat() == 2 and a.regiments.size() == 10, "one corps, ten regiments")
+	var o := Landgrave.offer(c, "donop", "gb")
+	var gold: int = c.kassel.gold
+	ok(Landgrave.rent(c, "donop", "gb") == "signed", "London signs")
+	ok(c.kassel.gold == gold + o.levy and a.regiments.size() == 9, "and pays at once")
+	var host: CampaignArmy = c.armies[Landgrave.deal(c, "donop").army]
+	ok(host.general.id == "cumberland", "the Duke of Cumberland gets it")
+	Landgrave.week(c)
+	ok(host.regiments.any(func(r): return r.get("kassel", "") == "donop"), "it arrives")
+	var back := Campaign.from_dict(c.to_dict())
+	ok(back.lead == "hk" and back.kassel.deals.size() == 1 and back.will.size() == 3 and Landgrave.regiment(back, back.kassel.deals[0]).name == "Donop", "it is all in the save")
+	var r := Landgrave.regiment(c, Landgrave.deal(c, "donop"))
+	r.men -= 100
+	r.lost += 100
+	gold = c.kassel.gold
+	var calm: float = c.will[2]
+	Landgrave.week(c)
+	ok(c.kassel.gold == gold + Landgrave.weekly(c) + 5 and c.will[2] < calm + Landgrave.CALM, "the dead are paid for, and mourned")
+	for i in Landgrave.TERM:
+		Landgrave.week(c)
+	ok(c.kassel.deals.is_empty() and a.regiments.size() == 10, "it comes home")
+	Campaign.use("1809")
+
+
+func test_the_regent_may_ask_for_more() -> void:
+	var said := {}
+	for s in 30:
+		var c := _kassel(s)
+		c.rng.seed = s
+		var o := Landgrave.offer(c, "grenadiers", "nl")
+		var how := Landgrave.rent(c, "grenadiers", "nl", true)
+		said[how] = true
+		if how == "signed":
+			ok(c.kassel.gold == Landgrave.START + roundi(o.levy * Landgrave.MORE), "a third more")
+		else:
+			ok(Landgrave.buyer_block(c, "nl") != "" and Landgrave._in_corps(c, "grenadiers").size() > 0, "the envoy has left")
+	ok(said.has("signed") and said.has("refused"), "it goes both ways")
+	var c := _kassel()
+	for id in Landgrave.CORPS:
+		Landgrave.rent(c, id, "nl")
+		Landgrave.rent(c, id, "gb")
+		Landgrave.rent(c, id, "ao")
+	ok(Landgrave.corps(c).regiments.size() >= Landgrave.KEEP_BACK, "the corps keeps its last regiments")
+	Campaign.use("1809")
+
+
+func test_hessians_do_not_fight_hessians() -> void:
+	var c := _kassel()
+	Landgrave.rent(c, "kanitz", "fo")
+	Landgrave.week(c)
+	var h := Landgrave.deal(c, "kanitz")
+	var saxe: CampaignArmy = c.armies[h.army]
+	var a := Landgrave.corps(c)
+	saxe.at = "liege"
+	a.at = "maastricht"
+	c.pending = {"att": c.armies.find(saxe), "def": c.armies.find(a), "at": "maastricht", "from": "liege"}
+	Landgrave.clause(c)
+	ok(Landgrave.concerned(c), "the player takes the field")
+	var b := c.open_battle()
+	ok(not b.units.any(func(r): return r.side == 0 and r.name == "Kanitz"), "Kanitz stays in camp")
+	ok(Temper.voice(b, 1) == "hk", "the corps has its own word of command")
+	b.concede(0)
+	c.resolve(b)
+	ok(Landgrave.regiment(c, Landgrave.deal(c, "kanitz")).men > 0, "and lives")
+	Campaign.use("1809")
+
+
+func test_allies_march_by_themselves_when_kassel_plays() -> void:
+	var c := _kassel(8)
+	var moved := false
+	var guard := 0
+	while c.result() < 0 and guard < 2000:
+		guard += 1
+		if not c.event.is_empty():
+			CampaignEvents.answer(c, 0)
+		elif not c.pending.is_empty():
+			ok(Landgrave.concerned(c), "only battles with Hessians ask the player")
+			c.leave_it()
+		elif c.foes_move:
+			var s := c.next_step()
+			if not s.is_empty() and c.armies[s.army].side == 1:
+				moved = true
+				ok(not c.leads(c.armies[s.army]), "the corps waits for its orders")
+		else:
+			c.end_week()
+	ok(moved and c.result() >= 0, "the war ends")
+	ok(c.ending() != "" and Orders.any(c) == false, "with a verdict")
+	Campaign.use("1809")
+
+
+func test_the_verdict_on_the_regent() -> void:
+	var c := _kassel()
+	c.kassel.gold = 900
+	c.week = Campaign.WEEKS
+	ok(c.won(), "rich and whole")
+	for r in Landgrave.corps(c).regiments:
+		r.men = 100
+	ok(not c.won(), "rich and empty")
+	var d := _kassel()
+	d.will[2] = 0.0
+	ok(d.result() >= 0 and not d.won(), "without patience the war is over")
+	ok(d.reform_price("hk_rods").gold > 0 and Reforms.of(2).size() == 6, "six reforms, paid in thalers")
+	d.will[2] = 80.0
+	d.kassel.gold = 200
+	ok(d.start_reform("hk_rods") and d.kassel.gold < 200, "one is signed")
+	Campaign.use("1809")

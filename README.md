@@ -56,6 +56,16 @@ Choose New campaign, and then The Dutch Republic, 1747. The map works the same w
 - Every town you lose sends its taxes to the French.
 - Hold Maastricht until winter quarters in September, with a will of 40 or more. Or break France's will to fight.
 
+## Hesse-Kassel, 1747
+
+You are William, regent of a poor state with ten fine regiments. Open **Contracts** (RT, or G) and rent them out to London, The Hague, Vienna or Versailles. You lead what stays with you as one corps. The allied armies march by themselves.
+
+- You win with 500,000 thalers in the chest and 65 men in 100 still under arms, whoever wins the war.
+- Every dead man costs patience at home. At 0 you have lost.
+- Ask a third more, and the envoy may walk out for two weeks.
+- Versailles pays best. If the secret comes out, London stops its subsidy.
+- When a rented regiment fights beside the allies, you may lead the battle.
+
 ## The short war
 
 - Choose a general. Each one brings his own division and two small advantages.
