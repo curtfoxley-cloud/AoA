@@ -80,7 +80,7 @@ func build(b: Battle, f: FieldView) -> void:
 		if r.is_artillery():
 			var g := ceili(r.max_men / float(Formations.MEN_PER_GUN))
 			body.guns = Crowd.new(self, g, Sprites.cannon(Nations.of(r.uniform)))
-			body.teams = Crowd.new(self, g, Sprites.rider(r.uniform.left(2) + "_team"))
+			body.teams = Crowd.new(self, g, Sprites.rider(Nations.team(r.uniform)))
 		else:
 			body.flag = Sprites.multi(self, 1, Sprites.flag(Nations.of(r.uniform))[0])
 		_bodies.append(body)

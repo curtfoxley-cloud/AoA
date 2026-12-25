@@ -37,6 +37,13 @@ const ALL := {
 		"wash": [Vector3(0.740, 0.690, 0.510), Vector3(0.700, 0.670, 0.480), Vector3(0.620, 0.680, 0.470), Vector3(0.560, 0.450, 0.360), Vector3(0.770, 0.700, 0.530), Vector3(0.510, 0.520, 0.410), Vector3(0.560, 0.490, 0.410), Vector3(0.42, 0.35, 0.28)],
 		"mud": 1.05, "crops": [3, 0, 3, 1, 4, 0, 2, 3, 0, 2], "wheat": false, "hedges": 1, "church": "onion", "water": Vector3(0.44, 0.50, 0.50),
 	},
+	# The Low Countries: a wide wet sky, silver light, green meadows, ditches and brick.
+	"flanders": {
+		"sky": "cfd2cb", "fog": Vector2(380, 1450), "sun": "f3efdc", "power": 0.11, "ambient": 0.64, "from": Vector2(-0.70, 0.7), "shade": Color(0.19, 0.18, 0.18, 0.36),
+		"tint": Vector3(0.78, 0.77, 0.71), "color": 0.60, "dark": 1.38,
+		"wash": [Vector3(0.660, 0.710, 0.470), Vector3(0.700, 0.740, 0.490), Vector3(0.770, 0.730, 0.470), Vector3(0.570, 0.480, 0.380), Vector3(0.780, 0.730, 0.530), Vector3(0.500, 0.550, 0.380), Vector3(0.610, 0.550, 0.450), Vector3(0.44, 0.38, 0.29)],
+		"mud": 0.95, "crops": [0, 1, 0, 2, 0, 1, 3, 0, 1, 0], "wheat": true, "hedges": 3, "church": "tower", "water": Vector3(0.48, 0.55, 0.54),
+	},
 }
 
 static var name := "danube"

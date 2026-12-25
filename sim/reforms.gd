@@ -124,11 +124,53 @@ const LIST := {
 		"text": "Old colonels go home with a pension. The Emperor asks if the new men are patriots for him.",
 		"letter": "An ensign writes: \"Our new colonel is 34. The old one has left us his wig.\"",
 		"power": 1.03, "boons": {"nerve": 0.95}},
+
+	# --- The war of 1747 ---
+	"platoons": {"war": "1747", "side": 1, "name": "Platoon fire", "arms": FOOT, "will": 4, "weeks": 2,
+		"gain": "The foot loads 9% faster.", "cost": "It changes formation 6% more slowly.",
+		"letter": "A man from Utrecht writes: \"We fire by platoons now, like the English. The French can no longer count to three and run.\"",
+		"text": "The British never fire all at once. Some platoon is always loaded. Their sergeants are willing to teach it, for beer.",
+		"power": 1.05, "boons": {"load": 1.09, "form": 1.06}},
+	"steel_rods": {"war": "1747", "side": 1, "name": "Iron ramrods", "arms": LINE, "will": 2, "weeks": 3,
+		"gain": "Line regiments load 5% faster.", "cost": "Nothing but the money and the wait.",
+		"letter": "A corporal writes: \"The old rod broke in every fight. The new one only breaks my thumb.\"",
+		"text": "Prussian foot loads with iron rods, and wins. Wooden ones swell in the rain and snap in a hurry.",
+		"power": 1.03, "boons": {"load": 1.05}},
+	"field_guns": {"war": "1747", "side": 1, "name": "Battalion guns", "arms": LINE, "will": 4, "weeks": 2,
+		"gain": "Two light guns fire canister with each line regiment.", "cost": "The regiments march 6% slower.",
+		"letter": "A gunner writes: \"They put me with the foot. I now know every song they have. There are four.\"",
+		"text": "Small guns that six men can pull, right beside the flags. Most armies have them. Ours stand in a shed at Delft.",
+		"power": 1.05, "boons": {"guns": 2.0, "march": 0.94}},
+	"dikes": {"war": "1747", "side": 1, "name": "Barges and canals", "will": 3, "recruits": 80, "weeks": 1,
+		"gain": "Supplies reach five roads from a depot, not four.", "cost": "Each army gives up 80 recruits as bargemen.",
+		"text": "No country in Europe has so much water, or so many boats. Let the bread float to the army.",
+		"state": {"reach": 1}},
+	"waardgelders": {"war": "1747", "side": 1, "name": "The citizen guards", "will": 3, "weeks": 1,
+		"gain": "The armies get 20% more recruits.", "cost": "They arrive raw.",
+		"text": "The town guards have fine sashes and a good cellar. Ask who among them would like to see a Frenchman.",
+		"state": {"draft": 1.20, "raw": -0.08}},
+	"merit": {"war": "1747", "side": 1, "name": "No more bought colonels", "arms": ALL, "will": 6, "weeks": 2,
+		"gain": "Losses shake regiments 6% less.", "cost": "The great families will not forgive it.",
+		"letter": "A captain writes: \"Our colonel was made a colonel at the age of nine. He has gone home to his ponies.\"",
+		"text": "Too many regiments belong to cousins of a burgomaster. The Prince could give them to soldiers.",
+		"power": 1.04, "boons": {"nerve": 0.94}},
+	"fo_shock": {"war": "1747", "side": 0, "name": "Cold steel", "arms": FOOT, "will": 3, "weeks": 2,
+		"gain": "The foot hits 7% harder.", "cost": "It shoots 3% worse.",
+		"text": "Marshal Saxe thinks little of musketry. He wants his foot to walk up and use the bayonet.",
+		"power": 1.03, "boons": {"steel": 1.07, "aim": 0.97}},
+	"fo_guns": {"war": "1747", "side": 0, "name": "Light Swedish guns", "arms": GUNS, "will": 3, "weeks": 2,
+		"gain": "Batteries move 15% faster.", "cost": "Their shot is lighter by 3%.",
+		"text": "Short guns on light wheels, made after a Swedish pattern. They keep up with the foot.",
+		"power": 1.03, "boons": {"march": 1.15, "aim": 0.97}},
+	"fo_step": {"war": "1747", "side": 0, "name": "Marching in step", "arms": FOOT, "will": 2, "weeks": 2,
+		"gain": "The foot changes formation 8% faster.", "cost": "Nothing but time on the drill ground.",
+		"text": "The marshal wants the drum to set the pace of the march. The old colonels think that is for dancers.",
+		"power": 1.03, "boons": {"form": 0.92}},
 }
 
 
 static func of(side: int) -> Array:
-	return LIST.keys().filter(func(id): return LIST[id].side == side and not LIST[id].get("gift", false))
+	return LIST.keys().filter(func(id): return Wars.fits(LIST[id]) and LIST[id].side == side and not LIST[id].get("gift", false))
 
 
 ## Boons that one army's reforms give to one arm.

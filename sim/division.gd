@@ -54,6 +54,8 @@ static func price(arm: int) -> int:
 func give(i: int, n: int) -> int:
 	var r: Dictionary = regiments[i]
 	var p := price(r.arm)
+	if r.has("hired"):
+		return 0                   # its own state fills it up. See Purse.
 	n = clampi(n, -r.draft, mini(r.full - r.men - r.draft, recruits / p))
 	r.draft += n
 	recruits -= n * p
@@ -73,6 +75,8 @@ func share_out() -> void:
 		var least := 0.995
 		for i in regiments.size():
 			var r: Dictionary = regiments[i]
+			if r.has("hired"):
+				continue
 			var part: float = (r.men + r.draft) / float(r.full)
 			if part < least and recruits >= price(r.arm):
 				least = part
@@ -119,6 +123,14 @@ func settle() -> void:
 		r.xp = mixed_xp(r)
 		r.men += r.draft
 		r.draft = 0
+
+
+## A place for every regiment, whatever their number. Ground.deploy() puts them in line.
+func places(side: int) -> Array[Regiment]:
+	var out: Array[Regiment] = []
+	for r in regiments:
+		out.append(Scenarios._make(side, r.name, r.arm, r.uniform, r.xp, Vector2.ZERO, [Formations.Form.LINE, Formations.Form.SKIRMISH, Formations.Form.LINE, Formations.Form.LINE, Formations.Form.DEPLOYED][r.arm]))
+	return out
 
 
 ## The regiments take the places of the scenario's own, each in a place of its arm.
@@ -198,8 +210,8 @@ func tally(r: Dictionary, did: Dictionary, won: bool, honor: String) -> Dictiona
 			news.append("Col. %s killed" % r.colonel.name)
 			r.colonel = {}
 			for k in 2:
-				r.choices.append(Leaders.colonel(rng, r.arm, _names(), house))
+				r.choices.append(Leaders.colonel(rng, r.arm, _names(), r.get("house", house)))
 			while r.choices[1].trait == r.choices[0].trait:
-				r.choices[1] = Leaders.colonel(rng, r.arm, _names(), house)
+				r.choices[1] = Leaders.colonel(rng, r.arm, _names(), r.get("house", house))
 	r.last = {"lost": lost, "back": back, "kills": did.kills}
 	return {"name": r.name, "men": r.men, "lost": lost, "back": back, "kills": did.kills, "news": ", ".join(news)}

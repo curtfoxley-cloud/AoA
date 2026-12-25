@@ -144,7 +144,7 @@ func _austria() -> void:
 	SaveGame.clear(SaveGame.CAMPAIGN_PATH)
 	await restart()
 	await tap(JOY_BUTTON_A)
-	await tap(JOY_BUTTON_DPAD_RIGHT)
+	await tap(JOY_BUTTON_DPAD_DOWN)
 	await tap(JOY_BUTTON_A)
 	await tap(JOY_BUTTON_A)
 	ok(m.campaign != null and m.campaign.player == 1 and m.campaign.chief.name == "Archduke Charles", "the pad starts an Austrian campaign")
@@ -195,6 +195,54 @@ func _austria() -> void:
 	c.laurels.clear()
 	await tap(JOY_BUTTON_Y)
 	ok(c.foes_move and "French" in m.map.advice(), "then the French move")
+	SaveGame.clear(SaveGame.CAMPAIGN_PATH)
+
+
+## The first week of the Dutch war, on the pad: hire a regiment, borrow, and end the week.
+func _republic() -> void:
+	SaveGame.clear(SaveGame.CAMPAIGN_PATH)
+	m._title()
+	m._menu_choice("campaign:new")
+	await wait(5)
+	await tap(JOY_BUTTON_DPAD_DOWN)
+	await tap(JOY_BUTTON_DPAD_DOWN)
+	await tap(JOY_BUTTON_A)
+	var c: Campaign = m.campaign
+	ok(c != null and Wars.id == "1747" and c.player == 1, "the third choice is the Dutch Republic")
+	await tap(JOY_BUTTON_A)
+	ok(m.map.visible and not m.hud.menu_open(), "A leads to the map")
+	await axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	await axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	await wait(5)
+	ok(m.hud.menu_open(), "RT opens the purse")
+	await tap(JOY_BUTTON_A)
+	await wait(5)
+	await tap(JOY_BUTTON_A)
+	await wait(5)
+	ok(not Purse.contract(c, "mansbach").is_empty(), "two presses hire a regiment")
+	var gold: int = c.purse.gold
+	await tap(JOY_BUTTON_DPAD_DOWN)
+	await tap(JOY_BUTTON_A)
+	await wait(5)
+	await tap(JOY_BUTTON_A)
+	await wait(5)
+	ok(c.purse.gold == gold + 100, "down, and two presses, borrow 100,000")
+	await tap(JOY_BUTTON_B)
+	ok(not m.hud.menu_open(), "B closes the purse")
+	m.map.spot = "kassel"
+	await tap(JOY_BUTTON_A)
+	await wait(5)
+	ok(m.hud.menu_open(), "A on the road to Kassel opens the purse too")
+	await tap(JOY_BUTTON_B)
+	await tap(JOY_BUTTON_Y)
+	await wait(5)
+	ok(c.week == 1 or c.foes_move, "Y ends the week")
+	m._title()
+	ok(Wars.id == "1809", "the title clears the table")
+	m._menu_choice("campaign:continue")
+	await wait(5)
+	ok(Wars.id == "1747" and not m.campaign.purse.hired.is_empty(), "the saved war comes back with its contracts")
+	m._title()
 	SaveGame.clear(SaveGame.CAMPAIGN_PATH)
 
 
@@ -528,6 +576,14 @@ func _map() -> void:
 
 
 func _go() -> void:
+	var only := OS.get_cmdline_user_args()
+	if not only.is_empty():          # one part alone: austria or republic
+		m = load("res://view/main.tscn").instantiate()
+		root.add_child(m)
+		await wait(5)
+		await call("_" + only[0])
+		quit(1 if _failed else 0)
+		return
 	SaveGame.clear()
 	SaveGame.clear(SaveGame.CAMPAIGN_PATH)
 	SaveGame.clear(SaveGame.WAR_PATH)
@@ -632,5 +688,6 @@ func _go() -> void:
 	await _war()
 	await _map()
 	await _austria()
+	await _republic()
 	print("%d failed" % _failed)
 	quit(1 if _failed else 0)

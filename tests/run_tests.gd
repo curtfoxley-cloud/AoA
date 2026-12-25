@@ -1,6 +1,7 @@
 extends SceneTree
 ## Small test runner. Exit code 0 means every test passed.
 ## godot --headless -s tests/run_tests.gd [-- name filter]
+## godot --headless -s tests/run_tests.gd -- part 1 4      runs every fourth test, so four runs side by side cover all
 
 const A := Formations.Arm
 const F := Formations.Form
@@ -15,8 +16,13 @@ var _name := ""
 func _init() -> void:
 	var filter := OS.get_cmdline_user_args()
 	var ran := 0
+	var n := 0
+	var parts: bool = filter.size() == 3 and filter[0] == "part"
 	for m in get_script().get_script_method_list():
-		if m.name.begins_with("test_") and (filter.is_empty() or filter[0] in m.name):
+		if not m.name.begins_with("test_"):
+			continue
+		n += 1
+		if n % int(filter[2]) == int(filter[1]) - 1 if parts else (filter.is_empty() or filter[0] in m.name):
 			_name = m.name
 			var before := _checks
 			call(m.name)
@@ -1651,3 +1657,199 @@ func test_the_line_can_skirmish_once_the_third_rank_learns() -> void:
 	c.march(a, "munich")
 	var b := c.open_battle()
 	ok(b.units.filter(func(r): return r.side == 1 and r.arm == Formations.Arm.LINE_INFANTRY).all(func(r): return Formations.Form.SKIRMISH in r.forms()), "white coats in open order")
+
+
+# --- The war of 1747 --------------------------------------------------------
+
+func _dutch(s := 5) -> Campaign:
+	var c := Campaign.begin_1747(s)
+	c.event = {}
+	return c
+
+
+func test_only_one_war_is_on_the_table() -> void:
+	var c := _dutch()
+	ok(Campaign.TOWNS.has("breda") and not Campaign.TOWNS.has("vienna"), "the Low Countries")
+	ok(c.player == 1 and c.side_armies(0).size() == 4 and c.own_armies(1).size() == 4, "eight armies")
+	ok(not Orders.any() and c.courts.is_empty(), "no Emperor and no Confederation yet")
+	var kept: Dictionary = JSON.parse_string(JSON.stringify(c.to_dict()))
+	var old := Campaign.begin("friant", 3)
+	ok(Campaign.TOWNS.has("vienna") and Orders.any() and old.purse.is_empty(), "1809 comes back whole")
+	var d := Campaign.from_dict(kept)
+	ok(Campaign.TOWNS.has("breda") and d.date() == "17 April 1747", "a save puts its own war on the table")
+	ok(d.armies[4].state == "nl" and d.armies[4].at == "breda", "the armies stand where they stood")
+	Campaign.use("1809")
+
+
+func test_the_map_of_1747_is_whole() -> void:
+	var c := _dutch()
+	var flags := {}
+	for t in Campaign.TOWNS:
+		var w: Dictionary = Campaign.TOWNS[t]
+		ok(not Campaign.neighbors(t).is_empty(), t + " has a road")
+		ok(not History.place(t).text.is_empty(), t + " has a page of history")
+		ok(w.side == Wars.NEUTRAL or Ground.AT.has(t), t + " has ground")
+		ok(FileAccess.file_exists("res://assets/art/trees_%s.png" % w.region), "the countryside is drawn")
+	for page in [History.war()] + Campaign.TOWNS.keys().map(History.place):
+		for w in page.words:
+			ok(w.size() == 2 and w[1].length() > 8, "every quotation has a speaker")
+	for a in c.armies:
+		for r in a.regiments:
+			ok(FileAccess.file_exists("res://assets/art/%s.png" % r.uniform), r.uniform + " is drawn")
+		flags[a.state] = true
+	ok(flags.size() == 4, "four flags")
+	Campaign.use("1809")
+
+
+func test_neutral_places_stay_neutral() -> void:
+	var c := _dutch()
+	var a: CampaignArmy = c.own_armies(1)[3]
+	a.at = "aachen"
+	ok(c.can_march(a, "frankfurt") == 0, "no army enters Frankfurt")
+	for i in 8:
+		c.end_week()
+		while c.foes_move:
+			c.next_step()
+			if not c.pending.is_empty():
+				c.leave_it()
+		c.event = {}
+	ok(c.owner.kassel == Wars.NEUTRAL and c.owner.frankfurt == Wars.NEUTRAL, "and nobody took one")
+	Campaign.use("1809")
+
+
+func test_a_hired_regiment_comes_fights_and_goes_home() -> void:
+	var c := _dutch()
+	var a: CampaignArmy = c.own_armies(1)[0]
+	var n := a.regiments.size()
+	var gold: int = c.purse.gold
+	ok(Purse.hire(c, "mansbach", a) and c.purse.gold == gold - Purse.CORPS.mansbach.levy, "the levy money is paid at once")
+	ok(a.regiments.size() == n and not Purse.hire(c, "mansbach", a), "it needs a week on the road, and is hired only once")
+	Purse.week(c)
+	ok(a.regiments.size() == n + 1 and a.regiments[-1].hired == "mansbach" and a.regiments[-1].uniform == "hk_line", "then it joins")
+	var d := Campaign.from_dict(JSON.parse_string(JSON.stringify(c.to_dict())))
+	ok(Purse.regiment(d, Purse.contract(d, "mansbach")).get("name", "") == "Mansbach", "a save keeps the contract")
+	var r := Purse.regiment(c, Purse.contract(c, "mansbach"))
+	r.men -= 200
+	r.lost += 200
+	gold = c.purse.gold
+	var due := Purse.due(c)
+	Purse.week(c)
+	ok(c.purse.gold == gold + Purse.income(c) - due - 10, "200 dead men cost 10,000 guilders")
+	ok(r.men == r.full - 100, "the landgrave sends a man for every second one")
+	for i in Purse.TERM:
+		Purse.week(c)
+	ok(a.regiments.size() == n and c.purse.home.has("mansbach"), "after its term it marches home")
+	r.xp = 0.9
+	Purse.hire(c, "mansbach", a)
+	Purse.week(c)
+	ok(a.regiments[-1].name == "Mansbach" and a.regiments[-1].xp > 0.7, "hired again, it is the same regiment")
+	Campaign.use("1809")
+
+
+func test_an_unpaid_regiment_leaves() -> void:
+	var c := _dutch()
+	var a: CampaignArmy = c.own_armies(1)[0]
+	Purse.hire(c, "donop", a)
+	Purse.week(c)
+	var n := a.regiments.size()
+	c.purse.gold = -500
+	Purse.week(c)
+	ok(a.regiments[-1].get("sulks", false) and a.boons(a.regiments[-1]).nerve > 1.0, "it loses heart")
+	ok(a.regiments.size() == n, "it waits one week")
+	c.purse.gold = -500
+	Purse.week(c)
+	ok(a.regiments.size() == n - 1 and c.purse.arrears > 0, "then it goes, and the landgrave remembers the sum")
+	c.purse.gold = 1000
+	ok(Purse.levy(c, "donop") > Purse.CORPS.donop.levy, "which he adds to the next price")
+	Campaign.use("1809")
+
+
+func test_two_guests_fill_an_army() -> void:
+	var c := _dutch()
+	c.purse.gold = 1000
+	var a: CampaignArmy = c.own_armies(1)[0]
+	ok(Purse.hire(c, "donop", a) and Purse.hire(c, "mansbach", a), "two regiments find room")
+	ok(not a in Purse.hosts(c) and not Purse.hire(c, "dragoons", a), "a third does not")
+	Campaign.use("1809")
+
+
+func test_loans_come_back() -> void:
+	var c := _dutch()
+	var gold: int = c.purse.gold
+	ok(Purse.borrow(c, 100) and c.purse.gold == gold + 100 and Purse.debt(c) == 115, "100 now is 115 later")
+	var trust: float = c.purse.credit
+	for i in Purse.LOAN_WEEKS:
+		Purse.week(c)
+	ok(Purse.debt(c) == 0 and c.purse.credit > trust, "paid on time, and trusted more")
+	Purse.borrow(c, 200)
+	trust = c.purse.credit
+	var will: float = c.will[1]
+	c.purse.gold = -500
+	Purse.week(c)
+	ok(c.purse.credit < trust - 10.0 and c.will[1] < will and Purse.debt(c) > 200, "a missed payment costs trust and will, and the debt grows")
+	c.purse.credit = 20.0
+	ok(not Purse.borrow(c, 100), "without trust nobody lends")
+	Campaign.use("1809")
+
+
+func test_tax_and_recruits() -> void:
+	var c := _dutch()
+	var gold: int = c.purse.gold
+	ok(Purse.tax(c) and c.purse.gold == gold + Purse.TAX and c.will[1] < 100.0, "a war tax trades will for money")
+	ok(not Purse.tax(c), "not twice in a month")
+	var a: CampaignArmy = c.own_armies(1)[1]
+	a.thin(0.3)
+	var men := a.men()
+	ok(Purse.recruit(c, a), "recruits can be bought")
+	a.settle()
+	ok(a.men() > men, "and they fill the ranks")
+	var earns := Purse.income(c)
+	c.owner.rotterdam = 0
+	ok(Purse.income(c) == earns - Campaign.TOWNS.rotterdam.tax, "a lost town pays no more")
+	Campaign.use("1809")
+
+
+func test_events_and_reforms_of_1747() -> void:
+	var c := _dutch()
+	for id in CampaignEvents.book():
+		var e: Dictionary = CampaignEvents.book()[id]
+		ok(Wars.fits(e), id + " belongs to this war")
+		for i in e.choices.size():
+			var d := _dutch(i + 2)
+			d.event = {"id": id, "army": 4, "reg": d.armies[4].regiments[0].name}
+			ok(CampaignEvents.text(d) != "", id + " has words")
+			CampaignEvents.answer(d, i)
+			ok(d.event.is_empty(), "%s takes answer %d" % [id, i])
+	c = _dutch()
+	ok(Reforms.of(1).size() == 6 and Reforms.of(0).size() == 3, "each side has its reforms")
+	ok(c.start_reform("platoons"), "a decree can be signed")
+	Campaign.use("1809")
+
+
+func test_a_battle_of_1747() -> void:
+	var c := _dutch()
+	var a: CampaignArmy = c.army_at("maastricht")
+	Purse.hire(c, "mansbach", a)
+	Purse.week(c)
+	c.armies[2].at = "liege"
+	ok(c.march(a, "liege") == "battle", "an attack on Liège")
+	var b := c.open_battle()
+	ok(b.player == 1 and b.units.any(func(r): return r.uniform == "hk_line"), "the Hessians are on the field")
+	for r in b.units:
+		ok(b.terrain.inside(r.pos) if b.terrain.has_method("inside") else r.pos.x > 0.0 and r.pos.y > 0.0, "every regiment has a place")
+	for i in range(1, b.units.size()):
+		for j in i:
+			ok(b.units[i].pos.distance_to(b.units[j].pos) > 25.0, "%s does not stand on %s" % [b.units[i].name, b.units[j].name])
+	b.concede(0)
+	var report: Dictionary = c.resolve(b)
+	ok(report.winner == 1 and c.owner.liege == 1, "the town changes hands")
+	Campaign.use("1809")
+
+
+func test_the_dutch_war_ends() -> void:
+	var c := _dutch()
+	c.week = Campaign.WEEKS
+	ok(c.result() == 1 and "Maastricht stands" in c.ending(), "Maastricht held")
+	c.owner.maastricht = 0
+	ok(c.result() == 0, "or lost")
+	Campaign.use("1809")

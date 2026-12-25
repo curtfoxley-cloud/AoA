@@ -1,10 +1,11 @@
-"""Draws the campaign map: relief in hachures, rivers, coast and roads, like an engraved map of 1809.
+"""Draws the campaign maps: relief in hachures, rivers and coast, like engraved maps of the time.
+python3 map.py [1809] [1747]
 
 Data (not in the repository, fetch it into ~/geo):
   Natural Earth 10 m coastline, land, lakes, rivers. Public domain.
   Terrain Tiles on AWS (terrarium, zoom 7), modern heights. Credits are in docs/campaign.md.
 
-Writes assets/art/campaign_map.png and assets/art/campaign_land.png. The second holds, for each pixel, the number of the town
+Writes assets/art/NAME_map.png and NAME_land.png. NAME, the frame and the towns come from sim/wars.gd. The second holds, for each pixel, the number of the town
 whose land it is (red) and whether it is sea or outside the war (green). view/campaign_map.gdshader colors it by owner.
 """
 import json, math, os, re, sys
@@ -14,10 +15,15 @@ from PIL import Image, ImageDraw, ImageFilter
 GEO = os.path.expanduser('~/geo/')
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
 # The same frame as CampaignMap in view/campaign_map.gd: middle of the map, and pixels for each degree of latitude.
-MID, SCALE, SIZE = (13.55, 47.369), 158.0, (1760, 800)
+WAR = sys.argv[1] if len(sys.argv) > 1 else '1809'
+SRC = open(os.path.join(ROOT, 'sim/wars.gd')).read()
+SRC = SRC[SRC.index('\t"%s": {' % WAR):]
+_m = re.search(r'"map": \{"art": "(\w+)", "mid": Vector2\(([\d.]+), ([\d.]+)\), "scale": ([\d.]+), "squeeze": ([\d.]+)', SRC)
+NAME, MID, SCALE, SIZE = _m[1], (float(_m[2]), float(_m[3])), float(_m[4]), (1760, 800)
+STEEPER = SCALE / 158.0                     # a larger scale stretches the slopes, so the strokes make up for it
 K = 1.5                                     # texture pixels for each interface pixel
 W, H = int(SIZE[0] * K), int(SIZE[1] * K)
-SQ = math.cos(math.radians(47.3))
+SQ = float(_m[5])
 rng = np.random.default_rng(1809)
 
 
@@ -80,6 +86,8 @@ def main():
     land = np.asarray(land) > 127
     hs = blur(np.maximum(h, 0), 3)
     gy, gx = np.gradient(hs)
+    if STEEPER > 1:
+        gx, gy = gx * STEEPER * 2.2, gy * STEEPER * 2.2
     steep = np.hypot(gx, gy)
     # Paper, with stains
     noise = lambda n: np.asarray(Image.fromarray(rng.random((H // n + 2, W // n + 2)).astype(np.float32)).resize((W, H), 3))
@@ -122,7 +130,7 @@ def main():
         p = [(a * S, b * S) for a, b in (px(*q[:2]) for q in l)]
         if any(-50 < a < W*S+50 and -50 < b < H*S+50 for a, b in p):
             d.line(p, fill=(40, 36, 32, 255), width=round(1.6 * S), joint='curve')
-    big = re.compile('Danube|Donau|Rhine|Rhein|^Po$|Drava|Drau|Sava|Inn$|Elbe|Vltava|Adige', re.I)
+    big = re.compile('Danube|Donau|Rhine|Rhein|^Po$|Drava|Drau|Sava|Inn$|Elbe|Vltava|Adige|Meuse|Maas|Schelde|Escaut|Waal|Lek', re.I)
     for name in ('ne_10m_rivers_europe.json', 'ne_10m_rivers_lake_centerlines.json'):
         for pr, l in lines(name):
             p = [(a * S, b * S) for a, b in (px(*q[:2]) for q in l)]
@@ -138,7 +146,7 @@ def main():
         if any(0 < a < W*S and 0 < b < H*S for a, b in p):
             d.polygon(p, fill=(140, 150, 142, 255), outline=ink + (255,))
     # Roads and towns come from sim/campaign.gd
-    src = open(os.path.join(ROOT, 'sim/campaign.gd')).read()
+    src = SRC[:SRC.index('"roads": [')]
     towns = {m[0]: (float(m[1]), float(m[2])) for m in re.findall(r'"(\w+)": \{"name": "[^"]+", "at": Vector2\(([\d.]+), ([\d.]+)\)', src)}
     ids = list(towns)
     # Land of each town: the nearest town, along a wandering line
@@ -150,11 +158,12 @@ def main():
         q = (xx + wx - a) ** 2 + (yy + wy - b) ** 2
         who = np.where(q < best, i, who)
         best = np.minimum(best, q)
-    away = np.sqrt(best) > 128 * K            # beyond the war: Switzerland, Saxony, Turkey
+    far = [i for i, m in enumerate(re.findall(r'"name": "[^"]+", "at": [^}]*"side": (\d)', src)) if m == '2']
+    away = (np.sqrt(best) > 128 * K) | np.isin(who, far)           # beyond the war: Switzerland, Saxony, Turkey
     out = (~land) | away
-    Image.fromarray(np.dstack([who * 8, np.where(out, 255, 0).astype(np.uint8), np.zeros_like(who)])).save(os.path.join(ROOT, 'assets/art/campaign_land.png'))
+    Image.fromarray(np.dstack([who * 8, np.where(out, 255, 0).astype(np.uint8), np.zeros_like(who)])).save(os.path.join(ROOT, f'assets/art/{NAME}_land.png'))
     img = img.resize((W, H), 1)
-    img.save(os.path.join(ROOT, 'assets/art/campaign_map.png'))
+    img.save(os.path.join(ROOT, f'assets/art/{NAME}_map.png'))
 
 
 main()

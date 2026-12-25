@@ -19,7 +19,7 @@ progress{width:min(420px,80vw);height:10px;margin:auto;accent-color:#d59a1c}
 </head>
 <body>
 <canvas id="canvas" tabindex="0">This browser cannot show the game.</canvas>
-<div id="load"><h1>The Age of Armies</h1><progress id="bar" max="1" value="0"></progress><p id="note">Loading 60 MB. The first load takes a while.</p></div>
+<div id="load"><h1>The Age of Armies</h1><progress id="bar" max="1" value="0"></progress><p id="note">Loading 78 MB. The first load takes a while.</p></div>
 <div id="turn">Turn your phone sideways to play.</div>
 <script>
 {
@@ -27,11 +27,11 @@ progress{width:min(420px,80vw);height:10px;margin:auto;accent-color:#d59a1c}
   // This hands the engine loader a single stream made from both.
   const real = window.fetch.bind(window);
   window.fetch = (url, opts) => {
-    // The game data travels as base64 text, a type that every host serves.
-    if (String(url.url || url).endsWith('game.pck')) return real('game.txt').then(async r => {
-      if (!r.ok) throw new Error('game.txt: ' + r.status);
-      return new Response(Uint8Array.from(atob((await r.text()).trim()), c => c.charCodeAt(0)));
-    });
+    // The game data travels as base64 text, a type that every host serves. It comes in two parts as well.
+    if (String(url.url || url).endsWith('game.pck')) return Promise.all(['game-1.txt', 'game-2.txt'].map(p => real(p).then(async r => {
+      if (!r.ok) throw new Error(p + ': ' + r.status);
+      return Uint8Array.from(atob((await r.text()).trim()), c => c.charCodeAt(0));
+    }))).then(parts => new Response(new Blob(parts)));
     if (!String(url.url || url).endsWith('index.wasm')) return real(url, opts);
     const parts = ['engine-1.wasm', 'engine-2.wasm'].map(p => real(p).then(r => {
       if (!r.ok) throw new Error(p + ': ' + r.status);

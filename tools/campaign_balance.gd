@@ -1,7 +1,8 @@
 extends SceneTree
 ## Plays whole campaigns with MapCommander on both sides, and quick battles.
-## godot --headless -s tools/campaign_balance.gd -- FIRST COUNT [log] [plain] [austria]
+## godot --headless -s tools/campaign_balance.gd -- FIRST COUNT [log] [plain] [austria] [dutch]
 ## "plain": the player's side never reforms, takes no orders and does not talk to the courts. "austria": the player is Austria.
+## "dutch": the war of 1747. "poor": the Dutch reform, but never hire, borrow or buy recruits. "plain" leaves out both.
 
 ## What a careful Austrian player would say to the courts.
 func _woo(c: Campaign) -> void:
@@ -11,14 +12,34 @@ func _woo(c: Campaign) -> void:
 				Courts.act(c, id, what)
 
 
+## What a sensible treasurer would do: hire what the income can carry, and borrow for it once.
+func _spend(c: Campaign) -> void:
+	for id in Purse.CORPS:
+		var out: int = Purse.bills(c).reduce(func(n, b): return n + b[1], 0)
+		if out + Purse.CORPS[id].pay > Purse.income(c) + 5:
+			break
+		if Purse.block(c, id) == "Not enough money" and c.purse.loans.is_empty():
+			Purse.borrow(c, 100)
+		var hosts := Purse.hosts(c)
+		if Purse.block(c, id) == "" and not hosts.is_empty():
+			hosts.sort_custom(func(a, b): return a.power() > b.power())
+			Purse.hire(c, id, hosts[0])
+	for h in c.purse.hired:
+		if h.left <= 1:
+			Purse.renew(c, h.id)
+	if c.purse.gold > 130 and not Purse.hosts(c).is_empty():
+		Purse.recruit(c, Purse.hosts(c)[0])
+
+
 func _init() -> void:
 	var arg := OS.get_cmdline_user_args()
 	var log := "log" in arg
 	var plain := "plain" in arg
-	var me := int("austria" in arg)
+	var dutch := "dutch" in arg
+	var me := int("austria" in arg or dutch)
 	var won := [0, 0]
 	for s in range(int(arg[0]), int(arg[0]) + int(arg[1])):
-		var c := Campaign.begin(["saint_hilaire", "friant", "broussier", "new_man"][s % 4] if me == 0 else Leaders.CHIEFS.keys()[s % 3], s, true, me)
+		var c := Campaign.begin_1747(s) if dutch else Campaign.begin(["saint_hilaire", "friant", "broussier", "new_man"][s % 4] if me == 0 else Leaders.CHIEFS.keys()[s % 3], s, true, me)
 		var fights := [0, 0]
 		var events := 0
 		var guard := 0
@@ -26,9 +47,9 @@ func _init() -> void:
 			guard += 1
 			if not c.event.is_empty():
 				events += 1
-				var k: int = c.rng.randi() % CampaignEvents.LIST[c.event.id].choices.size()
+				var k: int = c.rng.randi() % CampaignEvents.book()[c.event.id].choices.size()
 				var id: String = c.event.id
-				var said := CampaignEvents.answer(c, 1 if id.trim_prefix("au_") == "envoy" else k)
+				var said := CampaignEvents.answer(c, 1 if id.trim_prefix("au_") in ["envoy", "peace_talks"] else k)
 				if log:
 					print("   event ", id, ": ", said)
 			elif not c.pending.is_empty():
@@ -56,7 +77,11 @@ func _init() -> void:
 						if id != "" and c.can_answer(id) and not id in c.broken:
 							c.answer_order(id, int(c.rng.randf() < 0.3))
 				if not plain:
-					if me == 0:
+					if dutch and "poor" in arg:
+						pass
+					elif dutch:
+						_spend(c)
+					elif me == 0:
 						Courts.paris(c)
 					else:
 						_woo(c)
@@ -76,6 +101,8 @@ func _init() -> void:
 					c.end_week()
 		won[maxi(0, c.result())] += 1
 		print("courts ", c.courts.keys().map(func(k): return "%s %d%s" % [k.left(3), c.courts[k].trust, " LEFT" if c.courts[k].left else ""]))
-		print("seed %d winner %d week %d will %s fights %s events %d vienna %d reforms %s %s deeds %s broken %d" % [s, c.result(), c.week, c.will, fights, events, c.owner.vienna, c.armies.map(func(a): return a.reforms.size()), c.decreed.map(func(d): return d.size()), c.deeds, c.broken.size()])
-	print("France %d, Austria %d" % won)
+		print("seed %d winner %d week %d will %s fights %s events %d vienna %d reforms %s %s deeds %s broken %d" % [s, c.result(), c.week, c.will, fights, events, c.owner[Wars.now.prize], c.armies.map(func(a): return a.reforms.size()), c.decreed.map(func(d): return d.size()), c.deeds, c.broken.size()])
+		if dutch:
+			print("purse %d debt %d credit %d hired %d home %d" % [c.purse.gold, Purse.debt(c), c.purse.credit, c.purse.hired.size(), c.purse.home.size()])
+	print("France %d, %s %d" % [won[0], Campaign.LAND[1], won[1]])
 	quit()

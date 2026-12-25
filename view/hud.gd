@@ -339,6 +339,79 @@ func open_courts(c: Campaign, focus_on := "") -> void:
 	first.grab_focus.call_deferred()
 
 
+## The purse: what Hesse-Kassel rents, what Frankfurt lends, and what else money can do.
+func open_purse(c: Campaign, focus_on := "") -> void:
+	var p: Dictionary = c.purse
+	var bills := Purse.bills(c)
+	var owed := Purse.due(c)
+	var earns := Purse.income(c)
+	var left: int = p.gold + earns - owed
+	var lines := ["You have %d,000 guilders. This week brings %d,000, and %s falls due. Each dead Hessian costs 50 guilders more." % [p.gold, earns, "%d,000" % owed if owed > 0 else "nothing"]]
+	if left < 0:
+		lines.append("The money does not reach. %s will wait for its pay." % ("Frankfurt" if p.first == "hesse" else "Hesse-Kassel"))
+	open_menu("The purse of the Republic", lines, [["campaign:map", "Back to the map"], ["campaign:bills", "The bills"], ["campaign:nations", "How each nation fights"]])
+	_menu_box.add_theme_constant_override("separation", 6)
+	for i in lines.size():
+		(_menu_box.get_child(1 + i) as Label).custom_minimum_size.x = 1160
+	if left < 0:
+		(_menu_box.get_child(2) as Label).add_theme_color_override("font_color", Palette.BAD.darkened(0.1))
+	var at := lines.size() + 1
+	var first: Button = null
+	var good := Palette.GOOD.darkened(0.4)
+	for part in ["Regiments for hire, from Hesse-Kassel. The numbers are thousands of guilders.", "Money, from Frankfurt and at home"]:
+		var h := Label.new()
+		h.text = part
+		h.add_theme_font_override("font", title_font)
+		h.add_theme_font_size_override("font_size", 25)
+		_menu_box.add_child(h)
+		_menu_box.move_child(h, at)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		var cards := {}
+		if part.begins_with("Regiments"):
+			for id in Purse.CORPS:
+				var k: Dictionary = Purse.CORPS[id]
+				var deal := Purse.contract(c, id)
+				var why := Purse.block(c, id)
+				var foot := ["%d now, %d a week" % [Purse.levy(c, id), k.pay], Palette.INK]
+				if not deal.is_empty():
+					foot = ["Not paid. It may leave.", Palette.BAD.darkened(0.1)] if deal.late > 0 else ["On the road to you" if not deal.here else "%d week%s left" % [deal.left, "" if deal.left == 1 else "s"], Palette.WARN.darkened(0.2) if deal.left <= 3 else Palette.FRANCE]
+				elif why != "":
+					foot = ["%s (%d)" % [why, Purse.levy(c, id)], Palette.INK_SOFT]
+				var men: int = Purse.regiment(c, deal).get("men", 0) if not deal.is_empty() else p.home.get(id, {}).get("men", 0)
+				var about := [CampRow.grade(k.xp) + (", %d men" % men if men > 0 else ""), good]
+				var text := [k.text, Palette.INK_SOFT]
+				if not deal.is_empty():
+					text = ["Serves with %s." % c.armies[deal.army].named(), Palette.INK]
+				cards["hire:" + id] = PurseCard.new(k.name, [about, text], foot, title_font, 228, 196, k.arm, not deal.is_empty())
+		else:
+			var no := Purse.loan_block(c, Purse.SUMS[0])
+			var debt := Purse.debt(c)
+			cards["loans"] = PurseCard.new("The bankers of Frankfurt", [["They trust you: %d of 100. Interest is %d in 100." % [roundi(p.credit), Purse.interest(c)], Palette.INK], ["You owe %d." % debt if debt > 0 else "You owe nothing.", Palette.INK_SOFT]],
+				[no if no != "" else "They lend up to %d" % Purse.limit(c), Palette.INK_SOFT if no != "" else good], title_font, 287, 166)
+			var rest: int = Purse.TAX_REST - (c.week - p.taxed)
+			cards["tax"] = PurseCard.new("War tax", [["Brings %d at once." % Purse.TAX, good], ["The Republic loses %d will." % Purse.TAX_WILL, Palette.BAD.darkened(0.2)]],
+				["Sign it" if Purse.can_tax(c) else ("Again in %d week%s" % [rest, "" if rest == 1 else "s"] if rest > 0 else "The people have nothing left"), Palette.INK if Purse.can_tax(c) else Palette.INK_SOFT], title_font, 287, 166)
+			var a: CampaignArmy = main.map.army()
+			var name := a.named() if a and a.at != "" else "no army"
+			cards["recruit"] = PurseCard.new("Recruiting parties", [["%d men for %s." % [Purse.RECRUITS[1], name], good], ["New men lower its experience.", Palette.INK_SOFT]],
+				["Costs %d" % Purse.RECRUITS[0] if p.gold >= Purse.RECRUITS[0] else "Not enough money (%d)" % Purse.RECRUITS[0], Palette.INK if p.gold >= Purse.RECRUITS[0] else Palette.INK_SOFT], title_font, 287, 166)
+			var h_first: bool = p.first == "hesse"
+			cards["turn"] = PurseCard.new("Who is paid first?", [["Hesse-Kassel" if h_first else "Frankfurt", Palette.FRANCE], ["If money runs short, %s waits." % ("Frankfurt" if h_first else "Hesse-Kassel"), Palette.INK]], ["Change it", Palette.INK], title_font, 287, 166)
+		for id in cards:
+			var b: PurseCard = cards[id]
+			b.pressed.connect(func(): menu_choice.emit("campaign:" + id))
+			_live(b)
+			row.add_child(b)
+			if first == null or id == focus_on:
+				first = b
+		_menu_box.add_child(row)
+		_menu_box.move_child(row, at + 1)
+		at += 2
+	back_choice = "campaign:map"
+	first.grab_focus.call_deferred()
+
+
 ## The ministry: every reform on one sheet, in three rows of three.
 func open_reforms(c: Campaign, focus_on := "") -> void:
 	var lines := ["Your will to fight: %d. One decree runs at a time." % ceili(c.will[c.player])]
@@ -580,7 +653,7 @@ func _draw_top() -> void:
 	for s in 2:
 		var x := 10.0 if s == 0 else size.x - w - 10.0
 		draw_rect(Rect2(x, 8, w, 48), Color(Palette.PAPER, 0.94))
-		_text(Vector2(x + 10, 29), "France" if s == 0 else "Austria", 20, Palette.INK)
+		_text(Vector2(x + 10, 29), Campaign.LAND[s], 20, Palette.INK)
 		var st := b.strength(s)
 		_text(Vector2(x + 10, 29), "%d%% in the fight" % roundi(st * 100), 18, Palette.INK_SOFT, w - 20, HORIZONTAL_ALIGNMENT_RIGHT)
 		draw_rect(Rect2(x + 10, 38, w - 20, 9), Color(Palette.INK, 0.25))
@@ -620,7 +693,7 @@ func _draw_keys(mid: float) -> void:
 	var left := b.hold_left()
 	var w := n * 34.0 + 10.0
 	if left >= 0.0:
-		var who := "France" if b.held[0] == 0 else "Austria"
+		var who: String = Campaign.LAND[b.held[0]]
 		var text := "%s wins in %d:%02d" % [who, ceili(left) / 60, ceili(left) % 60]
 		w += font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x + 14.0
 		draw_rect(Rect2(mid - w * 0.5, 58, w, 28), Color(Palette.PAPER, 0.94))

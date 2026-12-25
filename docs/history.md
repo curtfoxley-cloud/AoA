@@ -44,3 +44,26 @@
 | Raab | [Battle of Raab](https://en.wikipedia.org/wiki/Battle_of_Raab) |
 
 From general knowledge, not checked: that Tyrol went to Bavaria in 1805, that Napoleon became King of Italy that year and left Eugène to govern, that Austria lost land in 1805, that Bavaria was in the Confederation of the Rhine, and that Talleyrand had been foreign minister.
+
+## The war of 1747
+
+These pages are in `sim/history_1747.gd`, under the same rules.
+
+| Words | Source |
+|---|---|
+| Louis XV after Fontenoy, 1745 | [Battle of Fontenoy](https://en.wikipedia.org/wiki/Battle_of_Fontenoy). Reported speech, and the page says so. |
+| James Wood, diary, 1747; Horace Walpole on Ligonier | [britishbattles.com](https://www.britishbattles.com/king-georges-war-austrian-succession/battle-of-lauffeldt) |
+| Saxe on Löwendal, 1747 | [Siege of Bergen op Zoom](https://en.wikipedia.org/wiki/Siege_of_Bergen_op_Zoom_(1747)) |
+| "As stupid as the Peace" | [Congress of Breda](https://en.wikipedia.org/wiki/Congress_of_Breda) |
+
+| Pages | Source |
+|---|---|
+| Brussels, Mons, Ghent, Ostend | [Brussels](https://en.wikipedia.org/wiki/Siege_of_Brussels), [Mons](https://en.wikipedia.org/wiki/Siege_of_Mons_(1746)), [Ghent](https://en.wikipedia.org/wiki/Fall_of_Ghent), [Ostend](https://en.wikipedia.org/wiki/Siege_of_Ostend_(1745)) |
+| Liège, Namur, Leuven, Antwerp | [Battle of Rocoux](https://en.wikipedia.org/wiki/Battle_of_Rocoux) |
+| Sluis, Hulst | [Royal Collection, plan of Sluis](https://militarymaps.rct.uk/war-of-the-austrian-succession-1740-8/siege-of-sluis-1747-plan-des-attaques-de), [Lauffeld](https://en.wikipedia.org/wiki/Battle_of_Lawfeld) |
+| Maastricht, Tongeren, Roermond, Eindhoven | [Lauffeld](https://en.wikipedia.org/wiki/Battle_of_Lawfeld), [britishbattles.com](https://www.britishbattles.com/king-georges-war-austrian-succession/battle-of-lauffeldt) |
+| Middelburg, Rotterdam, Nijmegen | [Orangist revolution](https://en.wikipedia.org/wiki/Orangist_revolution), [William IV](https://en.wikipedia.org/wiki/William_IV,_Prince_of_Orange) |
+| Venlo | [Barrier Treaty](https://en.wikipedia.org/wiki/Barrier_Treaty). It names Upper Guelders and not the town. |
+| Den Bosch | [Siege of 1629](https://en.wikipedia.org/wiki/Siege_of_%27s-Hertogenbosch) |
+| Aachen, Frankfurt | [War of the Austrian Succession](https://en.wikipedia.org/wiki/War_of_the_Austrian_Succession) |
+| Kassel | [Hessian troops](https://warhistory.org/article/hessen-troops-in-mid-18th-century-wars?amp=0) |

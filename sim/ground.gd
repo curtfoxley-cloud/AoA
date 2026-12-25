@@ -44,6 +44,32 @@ const AT := {
 	"brunn": {"kind": "hill", "place": "the Moravian hills", "roads": {}},
 	"pressburg": {"kind": "hill", "place": "the castle hill", "roads": {"vienna": ["river", "the Danube"], "raab": ["river", "the Danube"]}},
 	"raab": {"kind": "hill", "place": "the heights of Szabadhegy", "roads": {"pressburg": ["river", "the Danube"]}},
+
+	# The Low Countries, 1747. There are few hills here and much water.
+	"lille": {"kind": "open", "place": "the fields of French Flanders", "roads": {}},
+	"ostend": {"kind": "open", "place": "the polders behind the dunes", "roads": {"bruges": ["river", "the Ostend canal"]}},
+	"bruges": {"kind": "open", "place": "the flat fields of Flanders", "roads": {"ghent": ["river", "the Ghent canal"], "sluis": ["river", "the Sluis canal"]}},
+	"ghent": {"kind": "open", "place": "the meadows by the Lys", "roads": {"antwerp": ["river", "the Scheldt"], "brussels": ["river", "the Scheldt"]}},
+	"antwerp": {"kind": "open", "place": "the heath north of the town", "roads": {"ghent": ["river", "the Scheldt"], "hulst": ["river", "the Scheldt"], "brussels": ["river", "the Rupel"], "leuven": ["river", "the Nete"]}},
+	"brussels": {"kind": "hill", "place": "the heights above the Senne", "roads": {}},
+	"mons": {"kind": "hill", "place": "the ridge of Jemappes", "roads": {"namur": ["river", "the Trouille"]}},
+	"leuven": {"kind": "hill", "place": "the Iron Hill", "roads": {"antwerp": ["river", "the Dyle"], "eindhoven": ["river", "the Demer"]}},
+	"namur": {"kind": "hill", "place": "the hills between the Sambre and the Meuse", "roads": {"mons": ["river", "the Sambre"], "liege": ["river", "the Meuse"]}},
+	"liege": {"kind": "hill", "place": "the ridge of Rocoux", "roads": {"aachen": ["river", "the Meuse"], "maastricht": ["river", "the Meuse"]}},
+	"tongeren": {"kind": "hill", "place": "the heights of Herderen", "roads": {"liege": ["river", "the Jeker"]}},
+	"sluis": {"kind": "open", "place": "the polders", "roads": {"bruges": ["river", "the Sluis canal"], "ghent": ["river", "the flooded land"], "middelburg": ["river", "the mouth of the Scheldt"]}},
+	"hulst": {"kind": "open", "place": "the polders", "roads": {"ghent": ["river", "the flooded land"], "antwerp": ["river", "the flooded land"]}},
+	"middelburg": {"kind": "open", "place": "the fields of Walcheren", "roads": {"sluis": ["river", "the mouth of the Scheldt"], "bergen": ["river", "the Sloe"]}},
+	"bergen": {"kind": "hill", "place": "the sand hills by the fortress", "roads": {"antwerp": ["river", "the flooded land"], "middelburg": ["river", "the Eendracht"]}},
+	"breda": {"kind": "open", "place": "the heath of Breda", "roads": {"antwerp": ["river", "the Mark"], "bergen": ["river", "the Mark"]}},
+	"rotterdam": {"kind": "open", "place": "the meadows of Holland", "roads": {"breda": ["river", "the Hollands Diep"], "nijmegen": ["river", "the Lek"]}},
+	"denbosch": {"kind": "open", "place": "the wet meadows", "roads": {"eindhoven": ["river", "the Dommel"], "breda": ["river", "the Dieze"], "nijmegen": ["river", "the Meuse"]}},
+	"eindhoven": {"kind": "open", "place": "the heath of Kempen", "roads": {"leuven": ["river", "the Dommel"]}},
+	"nijmegen": {"kind": "hill", "place": "the heights of Mook", "roads": {"denbosch": ["river", "the Meuse"], "rotterdam": ["river", "the Waal"]}},
+	"venlo": {"kind": "open", "place": "the Meuse valley", "roads": {"eindhoven": ["river", "the Meuse"]}},
+	"roermond": {"kind": "open", "place": "the Meuse valley", "roads": {"maastricht": ["river", "the Roer"]}},
+	"maastricht": {"kind": "hill", "place": "the ridge of Lauffeld", "roads": {"aachen": ["hill", "the hills east of the Meuse"], "eindhoven": ["open", "the plain north of the town"]}},
+	"aachen": {"kind": "hill", "place": "the hills around the town", "roads": {}},
 }
 
 
@@ -222,10 +248,11 @@ static func deploy(id: String, list: Array[Regiment]) -> void:
 					at = Vector2((k - (foot - 1) * 0.5) * 138.0 * near, y)
 				A.LIGHT_INFANTRY:
 					at = Vector2(-430.0 * near, y + 45.0) if not holds else Vector2(-190.0 * near, y + (55.0 if g.kind == "river" else 95.0))
+					at.x += k * 860.0 * near if not holds else k * 380.0 * near
 				A.HEAVY_CAVALRY:
-					at = Vector2(330.0 * near, y - 125.0)
+					at = Vector2((330.0 - k * 170.0) * near, y - 125.0)
 				A.LIGHT_CAVALRY:
-					at = Vector2(-330.0 * near, y - 125.0)
+					at = Vector2((-330.0 + k * 170.0) * near, y - 125.0)
 				A.ARTILLERY:
 					# The holder's guns stand in the line, at both ends. The attacker's go before it.
 					at = Vector2([-205.0, 205.0][k % 2] * near, y + 62.0)
