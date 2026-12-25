@@ -183,6 +183,29 @@ const LIST := {
 		"letter": "A jäger writes: \"Today the line regiments shot at a barn door. The door is still afraid of us, but less.\"",
 		"text": "Most armies teach a man to load and never let him hit anything. Powder is dear. So is missing.",
 		"power": 1.04, "boons": {"aim": 1.05, "march": 0.97}},
+	# Frankfurt, for a player who leads it. "will" is the liberty of the city. gold: thousands of gulden.
+	"ff_ledgers": {"war": "1747", "side": 2, "name": "Double books", "will": 0, "gold": 25, "weeks": 1,
+		"gain": "Every new loan earns 3 in 100 more.", "cost": "Nothing but the money.",
+		"text": "Each sum is written twice, once on the left and once on the right. The clerks find 3 gulden in every 100 that nobody had missed."},
+	"ff_exchange": {"war": "1747", "side": 2, "name": "A longer fair", "will": 5, "gold": 20, "weeks": 2,
+		"gain": "The city earns 5,000 gulden more each week.", "cost": "The guilds call it a gift to strangers.",
+		"text": "The fair may open three days early and close a week late. The innkeepers are for it. The bakers want to know who else will be allowed to bake."},
+	"ff_walls": {"war": "1747", "side": 2, "name": "Guns on the walls", "will": 0, "gold": 45, "weeks": 2,
+		"gain": "Liberty rises a little each week.", "cost": "Nothing but the money.",
+		"text": "The old guns have birds in them. New ones would not stop an army. They would make it ask first."},
+	"ff_passes": {"war": "1747", "side": 2, "name": "Passes with four seals", "will": 0, "gold": 30, "weeks": 1,
+		"gain": "Raiders find a quarter fewer trains.", "cost": "Nothing but the money.",
+		"text": "Each wagon carries a letter with the seals of London, The Hague, Vienna and Versailles. Two of them are even real."},
+	"ff_riders": {"war": "1747", "side": 2, "name": "Better horses for the escort", "arms": [2, 3], "will": 0, "gold": 25, "weeks": 1,
+		"gain": "The city's horse hits 8% harder.", "cost": "It eats oats that cost more than its pay.",
+		"letter": "A rider of the Geleit writes: \"My new horse is from Holstein and knows it. We are learning to be seen together.\"",
+		"text": "The escort has ridden to the fair and back for 300 years. Its horses look as if they had done all of it.",
+		"power": 1.05, "boons": {"steel": 1.08}},
+	"ff_shooting": {"war": "1747", "side": 2, "name": "A prize for the best shot", "arms": FOOT, "will": 0, "gold": 20, "weeks": 1,
+		"gain": "The foot shoots 7% better.", "cost": "The battalions practice at the target and march 2% slower.",
+		"letter": "A man of the First Battalion writes: \"I won the ham. My wife has told the whole street, and now I must win the next one.\"",
+		"text": "The citizens have shot at wooden birds every summer since anyone can remember. Now there is a ham for the winner, and the target wears a hat.",
+		"power": 1.05, "boons": {"aim": 1.07, "march": 0.98}},
 	"fo_shock": {"war": "1747", "side": 0, "name": "Cold steel", "arms": FOOT, "will": 3, "weeks": 2,
 		"gain": "The foot hits 7% harder.", "cost": "It shoots 3% worse.",
 		"text": "Marshal Saxe thinks little of musketry. He wants his foot to walk up and use the bayonet.",
@@ -198,8 +221,9 @@ const LIST := {
 }
 
 
-static func of(side: int) -> Array:
-	return LIST.keys().filter(func(id): return Wars.fits(LIST[id]) and LIST[id].side == side and not LIST[id].get("gift", false))
+## The small states share one desk, so "lead" says whose papers lie on it.
+static func of(side: int, lead := "hk") -> Array:
+	return LIST.keys().filter(func(id): return Wars.fits(LIST[id]) and LIST[id].side == side and (side != 2 or id.begins_with(lead)) and not LIST[id].get("gift", false))
 
 
 ## Boons that one army's reforms give to one arm.

@@ -34,6 +34,6 @@ The computer fought 44 battles of this war against itself. The map's odds expect
 
 ## Not built yet
 
-- Leading France, Hesse-Kassel or Frankfurt in this war.
+- Leading France in this war.
 - Orders and a mission tree for the Republic.
 - Sieges. A fortress is strong ground for now, and nothing more.

@@ -552,7 +552,7 @@ static func draw(c: Campaign) -> void:
 	for id in hot + rest:
 		var i := _can(c, id)
 		if i >= 0 and c.rng.randf() < book()[id].chance:
-			c.event = {"id": id, "army": i, "reg": _regiment(c.armies[i], id.trim_prefix("au_").trim_prefix("hk_"))}
+			c.event = {"id": id, "army": i, "reg": _regiment(c.armies[i], id.trim_prefix("au_").trim_prefix("hk_").trim_prefix("ff_"))}
 			c.seen.append(id)
 			return
 
@@ -572,7 +572,7 @@ static func text(c: Campaign) -> String:
 		"regiment":
 			return e.text % c.event.get("reg", a.regiments[0].name)
 		"reform":
-			return e.text % Reforms.LIST[c.decree[c.seat()].get("id", Reforms.of(c.seat())[0])].name
+			return e.text % Reforms.LIST[c.decree[c.seat()].get("id", Reforms.of(c.seat(), c.lead)[0])].name
 	return e.text
 
 
@@ -591,7 +591,7 @@ static func apply(c: Campaign, fx: Dictionary, a: CampaignArmy, reg := "") -> St
 			"will", "foe_will":
 				var side := c.seat() if k == "will" else 1 - c.player
 				c.shift_will(side, v)
-				said.append("%s %s %d %s." % [Campaign.LAND[side], "gains" if v > 0 else "loses", absi(v), "will" if side < 2 else "patience"])
+				said.append("%s %s %d %s." % [Campaign.LAND[side] if side < 2 else c.home(), "gains" if v > 0 else "loses", absi(v), "will" if side < 2 else c.heart()])
 			"recruits":
 				a.unplan()
 				var n := maxi(v, -a.recruits)
@@ -705,9 +705,11 @@ static func apply(c: Campaign, fx: Dictionary, a: CampaignArmy, reg := "") -> St
 				c.flooded.clear()
 			"kassel":
 				said.append(Landgrave.apply(c, v))
-			"gold" when not c.kassel.is_empty():
-				c.kassel.gold = maxi(0, c.kassel.gold + v)
-				said.append("The chest %s %d,000 thalers." % ["gains" if v > 0 else "loses", absi(v)])
+			"bank":
+				said.append(Banker.apply(c, v))
+			"gold" when c.lead != "":
+				c.chest().gold = maxi(0, c.chest().gold + v)
+				said.append("The chest %s %d,000 %s." % ["gains" if v > 0 else "loses", absi(v), c.coin()])
 			"gold":
 				c.purse.gold = maxi(0, c.purse.gold + v)
 				said.append("The purse %s %d,000 guilders." % ["gains" if v > 0 else "loses", absi(v)])

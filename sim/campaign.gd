@@ -63,6 +63,7 @@ var stirred := false          # France has won something this week
 var hurried := false          # Austria has lost a battle or forced a march this week
 var night := false            # French forced marches cost nothing this week
 var kassel := {}              # the war chest and contracts of Hesse-Kassel. See Landgrave. Empty unless the player leads it.
+var bank := {}                # the chest, loans and wagon trains of Frankfurt. See Banker. Empty unless the player leads it.
 var purse := {}               # money, hired regiments and loans. See Purse. Empty in 1809.
 var courts := {}              # the German courts. See Courts. Empty in a campaign without them.
 var rng := RandomNumberGenerator.new()
@@ -128,6 +129,28 @@ static func begin_kassel(campaign_seed: int) -> Campaign:
 			r.full = int(r.full * Army1747.ALONE)
 			r.men = r.full
 	Landgrave.begin(c)
+	return c
+
+
+## The same war, seen from the bank in Frankfurt. The player leads a small corps of the city, and both sides march by themselves.
+static func begin_frankfurt(campaign_seed: int) -> Campaign:
+	var c := begin_1747(campaign_seed)
+	c.purse = {}
+	for o in c.own_armies(1):
+		for r in o.regiments:
+			r.full = int(r.full * Army1747.WATCHED)
+			r.men = r.full
+	for title in ["City corps", "Free company"]:
+		var a := CampaignArmy.new()
+		a.rng.seed = c.rng.randi()
+		if title == "City corps":
+			a.raise_frankfurt()
+		else:
+			a.state = "raid"
+			a.general = {"id": "raider", "name": "", "text": "", "traits": [], "horse_boons": {}}
+		c._place(a, 1 if a.state == "ff" else 0, title, "frankfurt" if a.state == "ff" else "")
+		a.nation = {}
+	Banker.begin(c)
 	return c
 
 
@@ -225,20 +248,25 @@ static func _measure(a: String) -> Dictionary:
 
 func army_at(t: String) -> CampaignArmy:
 	for a in armies:
-		if a.at == t:
+		if a.at == t and not roams(a):
 			return a
 	return null
 
 
+## The corps of Frankfurt and the raiders who hunt it. They belong to no side, so no other army sees them on the map.
+static func roams(a: CampaignArmy) -> bool:
+	return a.state == "ff" or a.state == "raid"
+
+
 func side_armies(side: int) -> Array:
-	return armies.filter(func(a): return a.side == side)
+	return armies.filter(func(a): return a.side == side and not roams(a))
 
 
 ## The armies the state itself raises. Reforms, recruits and the Emperor's orders reach only these.
 func own_armies(side: int) -> Array:
 	if side == Landgrave.SEAT:
-		return armies.filter(func(a): return a.state == "hk")
-	return armies.filter(func(a): return a.side == side and a.court == "" and a.state != "hk")
+		return armies.filter(func(a): return a.state == lead)
+	return armies.filter(func(a): return a.side == side and a.court == "" and a.state != "hk" and not roams(a))
 
 
 ## True if a person gives this army its orders.
@@ -251,14 +279,33 @@ func mine() -> Array:
 	return armies.filter(leads)
 
 
-## The desk a person sits at: a place in will, decree and decreed. It is the side, or Kassel's own.
+## The desk a person sits at: a place in will, decree and decreed. It is the side, or the small state's own.
 func seat() -> int:
 	return player if lead == "" else Landgrave.SEAT
 
 
 ## The same for the armies that carry out its decrees.
 func _seat_of(a: CampaignArmy) -> int:
-	return Landgrave.SEAT if a.state == "hk" else a.side
+	return Landgrave.SEAT if a.state in ["hk", "ff"] else a.side
+
+
+## The chest of the small state a person leads: {gold, ...}. Empty for a great power.
+func chest() -> Dictionary:
+	return bank if lead == "ff" else kassel
+
+
+## The name of its money, and of what its people can lose.
+func coin() -> String:
+	return "gulden" if lead == "ff" else "thalers"
+
+
+func heart() -> String:
+	return {"": "will", "hk": "patience", "ff": "liberty"}[lead]
+
+
+## The country the person leads.
+func home() -> String:
+	return {"": LAND[player], "hk": "Hesse-Kassel", "ff": "Frankfurt"}[lead]
 
 
 func date(of_week := -1) -> String:
@@ -307,12 +354,12 @@ func _open_to(t: String, side: int) -> bool:
 
 
 func fed(a: CampaignArmy) -> bool:
-	return a.at == "" or a.foraged > 0 or wagons(a.side).has(a.at)
+	return a.at == "" or a.state == "ff" or a.foraged > 0 or wagons(a.side).has(a.at)
 
 
 ## A depot takes a week to build. An army has to stay in the town, and wagons must already reach it.
 func can_build(a: CampaignArmy) -> bool:
-	return _may_act(a) and a.steps == 0 and not a.at in depots[a.side] and wagons(a.side).has(a.at)
+	return _may_act(a) and not roams(a) and a.steps == 0 and not a.at in depots[a.side] and wagons(a.side).has(a.at)
 
 
 func build(a: CampaignArmy) -> bool:
@@ -334,6 +381,8 @@ func _may_act(a: CampaignArmy) -> bool:
 func can_march(a: CampaignArmy, to: String) -> int:
 	if not _may_act(a) or not to in neighbors(a.at) or a.steps > 1 or (a.steps == 1 and a.tired > 0):
 		return 0
+	if a.state == "ff":
+		return a.steps + 1        # a neutral flag, and both sides want the silver
 	if owner[to] == Wars.NEUTRAL:
 		return 0
 	if a.court != "" and Courts.refuses(self, a, to) != "":
@@ -372,7 +421,7 @@ func march(a: CampaignArmy, to: String) -> String:
 		Temper.forced(self, a.side)
 	a.dug = 0
 	a.steps += 1
-	var foe := army_at(to)
+	var foe := army_at(to) if a.state != "ff" else null
 	if foe:
 		pending = {"att": armies.find(a), "def": armies.find(foe), "at": to, "from": a.at}
 		Landgrave.clause(self)
@@ -384,6 +433,8 @@ func march(a: CampaignArmy, to: String) -> String:
 
 func _enter(a: CampaignArmy, to: String) -> void:
 	a.at = to
+	if roams(a):
+		return
 	if owner[to] != a.side:
 		a.steps = 2               # it takes the rest of the week to secure a hostile town
 		take(to, a.side)
@@ -435,7 +486,7 @@ func ground() -> Dictionary:
 
 
 func battlefield() -> String:
-	return Ground.id_of(ground().kind, TOWNS[pending.at].region, defender().side, pending.at + pending.from)
+	return Ground.id_of(ground().kind, TOWNS[pending.at].region, defender().side, pending.at + pending.from) + ":" + pending.at
 
 
 func open_battle() -> Battle:
@@ -506,6 +557,8 @@ func resolve(b: Battle) -> Dictionary:
 
 
 func _settle_battle(winner: int, lost: Array, rows: Array) -> Dictionary:
+	if Banker.raided(self):
+		return Banker.settle(self, winner, lost, rows)
 	var at: String = pending.at
 	var from: String = pending.from
 	var win := attacker() if attacker().side == winner else defender()
@@ -582,11 +635,16 @@ func call_off() -> void:
 
 ## The defender leaves before the battle starts. It loses a few men and the town.
 func can_fall_back() -> bool:
+	if Banker.raided(self):
+		return true
 	return not ways_out(defender(), pending.from).is_empty()
 
 
 func fall_back() -> String:
 	var a := defender()
+	if Banker.raided(self):
+		Banker.give_up(self)
+		return a.at
 	var to: String = ways_out(a, pending.from)[0]
 	var win := attacker()
 	var at: String = pending.at
@@ -636,6 +694,9 @@ func next_step() -> Dictionary:
 				fall_back()
 			did = "settled"
 		return {"army": i, "from": from, "to": to, "did": did}
+	var raid := Banker.road(self)
+	if not raid.is_empty():
+		return raid
 	foes_move = false
 	_close_week()
 	return {}
@@ -658,6 +719,7 @@ func _close_week() -> void:
 			_shake(0, -3.0)
 	Purse.week(self)
 	Landgrave.week(self)
+	Banker.week(self)
 	Temper.week(self)
 	Temper.share(self)
 	if Wars.id == "1809" and player == 1 and week == 1:
@@ -771,8 +833,8 @@ func reform_block(id: String) -> String:
 	if not decree[side].is_empty():
 		return "One at a time"
 	if will[side] <= reform_price(id).will + 5:
-		return "Too little will" if side < 2 else "Too little patience at home"
-	if reform_price(id).gold > 0 and kassel.get("gold", 0) < reform_price(id).gold:
+		return "Too little will" if side < 2 else "Too little %s" % heart()
+	if reform_price(id).gold > 0 and chest().get("gold", 0) < reform_price(id).gold:
 		return "Not enough money (%d,000)" % reform_price(id).gold
 	for a: CampaignArmy in own_armies(side):
 		if a.recruits + a.regiments.reduce(func(n, x): return n + x.draft * Division.price(x.arm), 0) < reform_price(id).recruits:
@@ -787,7 +849,7 @@ func start_reform(id: String) -> bool:
 	var price := reform_price(id)
 	shift_will(r.side, -price.will)
 	if price.gold > 0:
-		kassel.gold -= price.gold
+		chest().gold -= price.gold
 	for a: CampaignArmy in own_armies(r.side):
 		a.unplan()
 		a.recruits -= price.recruits
@@ -897,7 +959,7 @@ func check_orders() -> void:
 func _foe_reforms(side: int) -> void:
 	if rng.randf() > (0.75 if shaken[side] > 0 else [0.30, 0.10][side]):
 		return
-	var list := Reforms.of(side).filter(func(id): return not Reforms.LIST[id].get("shy", false) and reform_block(id) == "")
+	var list := Reforms.of(side, lead).filter(func(id): return not Reforms.LIST[id].get("shy", false) and reform_block(id) == "")
 	if list.is_empty():
 		return
 	var id: String = "militia" if "militia" in list and will[1] < 65.0 else list[rng.randi() % list.size()]
@@ -920,12 +982,14 @@ func result() -> int:
 
 ## True if the person at the table has won. Kassel can win a war that its friends lose.
 func won() -> bool:
+	if lead == "ff":
+		return Banker.won(self)
 	return result() == player if lead == "" else Landgrave.won(self)
 
 
 func ending() -> String:
 	if lead != "":
-		return ("" if will[seat()] <= 0.0 else _outcome() + " ") + Landgrave.fate(self)
+		return ("" if will[seat()] <= 0.0 else _outcome() + " ") + (Banker.fate(self) if lead == "ff" else Landgrave.fate(self))
 	return _outcome() + Courts.fate(self) + Purse.fate(self)
 
 
@@ -959,7 +1023,7 @@ func _tell(text: String, at: String) -> void:
 
 # --- Saving -----------------------------------------------------------------
 
-const KEEP := ["temper", "acted", "flooded", "drowned", "stirred", "hurried", "night", "lead", "kassel", "purse", "player", "chief", "week", "will", "owner", "depots", "cut", "pending", "queue", "foes_move", "event", "seen", "later", "story", "news", "decree", "decreed", "shaken", "coming", "deeds", "refused", "promises", "broken", "laurels", "letters", "courts"]
+const KEEP := ["temper", "acted", "flooded", "drowned", "stirred", "hurried", "night", "lead", "kassel", "bank", "purse", "player", "chief", "week", "will", "owner", "depots", "cut", "pending", "queue", "foes_move", "event", "seen", "later", "story", "news", "decree", "decreed", "shaken", "coming", "deeds", "refused", "promises", "broken", "laurels", "letters", "courts"]
 
 
 func to_dict() -> Dictionary:

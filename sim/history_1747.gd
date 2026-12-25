@@ -21,6 +21,15 @@ const KASSEL := {
 	"words": [],
 }
 
+const FRANKFURT := {
+	"title": "Frankfurt in 1747",
+	"text": ["Frankfurt was a free city. It answered to the Emperor and to no prince. The electors chose the emperors in its great church, and from 1562 they were crowned there too. The latest was Francis, in 1745.",
+		"Merchants came to its fairs from all of Europe. For centuries the city sent armed riders to meet them on the road and bring them in. The riders were called the Geleit. In 1702 they carried a flag with an eagle over a heap of weapons.",
+		"Not everyone in the city was free. Its Jewish families had to live in one narrow street, the Judengasse. It burned down in 1711 and again in 1721.",
+		"In 1743 two armies stood close by, and the British beat the French at Dettingen up the river. The loans, the wagon trains and the city corps in this game are our own idea. One of the great banks of Frankfurt, that of the Bethmann brothers, opened in 1748, the year after this campaign."],
+	"words": [],
+}
+
 const PLACES := {
 	"lille": {"short": "The French war in the Low Countries was fed from this border.",
 		"text": ["In the spring of 1745 Marshal Saxe marched from this border to besiege Tournai, just to the east. A British, Dutch, Hanoverian and Austrian army came to save the town. He beat it at Fontenoy on 11 May.",

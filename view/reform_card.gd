@@ -58,9 +58,9 @@ static func price(c: Campaign, id: String) -> String:
 	var span := "%d week%s" % [w, "" if w == 1 else "s"]
 	if c.lead == "":
 		return "%d will, %s" % [p.will, span]
-	var parts := ["%d,000 thalers" % p.gold] if p.gold > 0 else []
+	var parts := ["%d,000 %s" % [p.gold, c.coin()]] if p.gold > 0 else []
 	if p.will > 0:
-		parts.append("%d patience" % p.will)
+		parts.append("%d %s" % [p.will, c.heart()])
 	return " and ".join(parts) + ", " + span
 
 

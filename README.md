@@ -21,6 +21,7 @@ France fights Austria in 1809. Lead either side across the campaign map or in a 
 - **Reforms** change how your regiments fight. A decree costs will and takes weeks. Then each army stays a week in a supplied town to drill it. The other side reforms too.
 - **Ground** decides battles. Signs on the map show heights, mountain valleys and river crossings. The army that holds a town gets that ground in the battle.
 - **History** pages tell what really happened at each town, with words from people of the time.
+- **Landmarks** stand beside 44 towns, drawn as they looked in the year of the war. A battle near one opens with a look at it. Any press skips the look.
 - The Emperor sends **orders**. Each one earns a lasting reward and opens the next. Promise a date for more glory, or refuse and pay.
 - **Courts** shows the kings of Bavaria, Württemberg and Saxony. Each king trusts you more or less, and the screen says why. Promise land, set the levy, ask the Emperor to write, or threaten. A king who loses trust holds his division back. If trust stays very low for weeks, he signs with Austria and his division fights you. If you lead Austria, you do the opposite: offer land, send silver or speak to the people, until a king signs with you.
 - Each nation fights in its own way. A steady Austrian column throws back horse. French regiments change formation faster, but green ones shake sooner.
@@ -65,6 +66,16 @@ You are William, regent of a poor state with ten fine regiments. Open **Contract
 - Ask a third more, and the envoy may walk out for two weeks.
 - Versailles pays best. If the secret comes out, London stops its subsidy.
 - When a rented regiment fights beside the allies, you may lead the battle.
+
+## Frankfurt, 1747
+
+You keep the chest of a free city. Open the **Bank** (RT, or G) and lend to London, The Hague, Vienna and Versailles.
+
+- Silver that arrives gives the borrower recruits and will to fight. So your money helps to decide the war.
+- Do not let anyone win. Liberty falls when one side is far ahead, and a beaten side does not pay its debts.
+- The silver travels by wagon, one road a week. Raiders hunt it. Your corps can ride with one train and fight for it.
+- You can call a loan in. You get less money back, and the borrower loses will.
+- You win in September with 430,000 gulden in silver and good debts, and 40 liberty.
 
 ## The short war
 

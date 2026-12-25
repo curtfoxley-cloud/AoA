@@ -22,6 +22,9 @@ var spot := ""                 # town under the pointer
 var _paper: TextureRect
 var _plate: TextureRect
 var _art := ""                 # the map that lies on the desk
+var _marks: Texture2D          # the landmarks, and where each one stands on this screen
+var _marks_at := {}
+var _marks_for := []
 var _flags: Texture2D
 var _press: SubViewport        # colors the map when a town changes hands
 var _wash: ShaderMaterial
@@ -125,7 +128,7 @@ func _color() -> void:
 		o.append(-1.0)
 	_wash.set_shader_parameter("owner", o)
 	_press.render_target_update_mode = SubViewport.UPDATE_ONCE
-	_lines = c.wagons(c.player)
+	_lines = c.wagons(c.player) if c.lead != "ff" else {}
 
 
 # --- Places -----------------------------------------------------------------
@@ -146,7 +149,7 @@ func _near(p: Vector2, reach := 60.0) -> String:
 	for t in Campaign.TOWNS:
 		var q := place(t)
 		# The figures stand above their town, so a press on them counts too.
-		var d := minf(p.distance_to(q), p.distance_to(q - Vector2(0, 34)) if c.army_at(t) else 999.0)
+		var d := minf(p.distance_to(q), p.distance_to(q - Vector2(0, 34)) if _met(t) else 999.0)
 		if d < least:
 			least = d
 			best = t
@@ -163,6 +166,21 @@ func _near(p: Vector2, reach := 60.0) -> String:
 
 func army() -> CampaignArmy:
 	return c.armies[chosen] if chosen >= 0 else null
+
+
+## The army at a town, as the picked army sees it. The corps of Frankfurt passes everyone, so it sees only itself.
+func _met(t: String) -> CampaignArmy:
+	if c.lead != "ff":
+		return c.army_at(t)
+	var a := Banker.corps(c)
+	return a if a.at == t and t != "" else null
+
+
+## A town that opens the money sheet when it is pressed.
+func _till(t: String) -> bool:
+	if c.lead == "ff":
+		return t == "frankfurt" and (army() == null or army().at == t or c.can_march(army(), t) == 0)
+	return c.owner[t] == Wars.NEUTRAL
 
 
 func busy() -> bool:
@@ -182,11 +200,11 @@ func act(t: String) -> void:
 		_answer("Pick a town", get_local_mouse_position())
 		return
 	spot = t
-	if c.owner[t] == Wars.NEUTRAL:
+	if _till(t):
 		# The road leads out of the war, to money or to men.
 		press("purse")
 		return
-	var there := c.army_at(t)
+	var there := _met(t)
 	if there and there.side == c.player:
 		if c.leads(there):
 			_pick(c.armies.find(there))
@@ -210,7 +228,7 @@ func act(t: String) -> void:
 		wants.emit("save")
 		wants.emit("fight")
 		return
-	_say(("Forced march to %s" if how == 2 else "%s taken" if was != c.player else "March to %s") % Campaign.TOWNS[t].name, t, true)
+	_say(("Forced march to %s" if how == 2 else "%s taken" if was != c.player and c.lead != "ff" else "March to %s") % Campaign.TOWNS[t].name, t, true)
 	_after()
 
 
@@ -342,13 +360,13 @@ func hear(e: InputEvent) -> void:
 				_answer("Tap a town" if army() else "Tap one of your armies", e.position)
 				return
 			# The first tap shows the plan. A second tap on the same town carries it out.
-			var there := c.army_at(t)
-			if t == spot or (there and there.side == c.player) or army() == null or (c.can_march(army(), t) == 0 and c.owner[t] != Wars.NEUTRAL):
+			var there := _met(t)
+			if t == spot or (there and there.side == c.player) or army() == null or (c.can_march(army(), t) == 0 and not _till(t)):
 				act(t)
 			else:
 				spot = t
 				main.sound.play("tap")
-				_say("Tap again to %s" % (("open the Purse" if c.kassel.is_empty() else "open the contracts") if c.owner[t] == Wars.NEUTRAL else ("attack" if there else "march")), t, true)
+				_say("Tap again to %s" % (("open the bank" if c.lead == "ff" else "open the Purse" if c.kassel.is_empty() else "open the contracts") if _till(t) else ("attack" if there else "march")), t, true)
 				_ring.col = Palette.WARN
 		return
 	if e is InputEventMouseMotion:
@@ -495,7 +513,7 @@ func _buttons() -> void:
 	var how := c.can_march(a, spot) if a and free else 0
 	_b.go.visible = how > 0
 	if how > 0:
-		var foe := c.army_at(spot)
+		var foe := _met(spot)
 		_b.go.text = hud._label("act", ("Attack at %s" if foe else "March to %s") % Campaign.TOWNS[spot].name)
 	_b.go.modulate = Color(1.4, 1.25, 0.8)
 	_b.camp.visible = free and a != null and a.at != ""
@@ -505,7 +523,7 @@ func _buttons() -> void:
 	_b.reforms.visible = free
 	_b.reforms.text = hud._label("plays", "Reforms")
 	# The ministry waits for a decision, and there is will to spare.
-	var idle: bool = free and c.decree[c.seat()].is_empty() and c.will[c.seat()] > 40.0 and Reforms.of(c.seat()).any(func(id): return c.reform_block(id) == "")
+	var idle: bool = free and c.decree[c.seat()].is_empty() and c.will[c.seat()] > 40.0 and Reforms.of(c.seat(), c.lead).any(func(id): return c.reform_block(id) == "")
 	_b.reforms.modulate = Color(1.2, 1.13, 0.9) if idle else Color.WHITE
 	_b.nation.visible = free and not c.temper.is_empty() and c.lead == ""
 	if _b.nation.visible:
@@ -517,8 +535,11 @@ func _buttons() -> void:
 	# A court that wavers, or talks to Vienna, asks for a look.
 	var restless: bool = free and c.courts.keys().any(func(id): return Courts.stance(c, id) in [1, 2])
 	_b.courts.modulate = Color(1.25, 1.0, 0.85) if restless else Color.WHITE
-	_b.purse.visible = free and not (c.purse.is_empty() and c.kassel.is_empty())
-	if _b.purse.visible and not c.kassel.is_empty():
+	_b.purse.visible = free and not (c.purse.is_empty() and c.kassel.is_empty() and c.bank.is_empty())
+	if _b.purse.visible and c.lead == "ff":
+		_b.purse.text = hud._label("fast", "Bank %d" % c.bank.gold)
+		_b.purse.modulate = Color(1.2, 1.13, 0.9) if Banker.COURTS.keys().any(func(id): return Banker.block(c, id) == "") else Color.WHITE
+	elif _b.purse.visible and not c.kassel.is_empty():
 		_b.purse.text = hud._label("fast", "Contracts %d" % c.kassel.gold)
 		var open_: bool = c.kassel.deals.size() < 4 and Landgrave.CORPS.keys().any(func(id): return Landgrave.block(c, id) == "")
 		_b.purse.modulate = Color(1.3, 0.95, 0.8) if c.kassel.gold + Landgrave.weekly(c) < 0 else (Color(1.2, 1.13, 0.9) if open_ else Color.WHITE)
@@ -533,7 +554,7 @@ func _buttons() -> void:
 	var asked: bool = _b.orders.visible and range(3).any(func(k): return Orders.open_on(c, k) != "" and c.can_answer(Orders.open_on(c, k)) and not Orders.open_on(c, k) in c.broken)
 	_b.orders.modulate = Color(1.2, 1.13, 0.9) if asked else Color.WHITE
 	_desk.reset_size()               # it does not shrink by itself when a button hides
-	_desk.position.y = 10.0 if size.x > size.y else (76.0 if c.kassel.is_empty() else 112.0)
+	_desk.position.y = 10.0 if size.x > size.y else (76.0 if c.lead == "" else 112.0)
 	_b.week.visible = true
 	_b.week.text = hud._label("pause", "End week") if free else "The %s are moving" % _others()
 	# When no army has a march left, the week waits for this button.
@@ -555,13 +576,16 @@ func _draw() -> void:
 	for t in c.flooded:
 		_water(place(t), k)
 	for t in Campaign.TOWNS:
+		_landmark(t, k)
+	for t in Campaign.TOWNS:
 		_town(t, k)
 	_ring_mark(k)
 	_plan(k)
+	_trains(k)
 	var order := range(c.armies.size())
 	order.sort_custom(func(x, y): return _stand(x).y < _stand(y).y)
 	for i in order:
-		if c.armies[i].at != "" or _walk.has(i):
+		if c.armies[i].at != "" or _walk.has(i) or c.pending.get("att", -1) == i:
 			_figures(i, k)
 	_pointer(k)
 	_top()
@@ -647,6 +671,79 @@ func _sign(kind: String, p: Vector2, s: float, turn := 0.0) -> void:
 					draw_line(line[i], line[i] + Vector2(-0.02 * s, (0.5 * s + p.y - line[i].y) * 0.75), ink, 1.3, true)
 
 
+## The town's great building stands beside it, wherever it covers least.
+func _landmark(t: String, k: float) -> void:
+	if not Landmarks.has(t):
+		return
+	if _marks == null:
+		_marks = load(Style.art("landmarks"))
+	if _marks_for != [size, Wars.id]:
+		_set_landmarks(k)
+	var r: Rect2 = _marks_at[t]
+	var lit := t == spot
+	draw_set_transform(Vector2(r.get_center().x, r.end.y - r.size.y * 0.06), 0, Vector2(1, 0.22))
+	draw_circle(Vector2.ZERO, r.size.x * 0.44, Color(0.12, 0.09, 0.05, 0.26))
+	draw_set_transform(Vector2.ZERO)
+	draw_texture_rect_region(_marks, r, Landmarks.cell(t, _marks.get_size()), Color(1.05, 1.0, 0.90) if lit else Color(0.93, 0.87, 0.76))
+
+
+func _set_landmarks(k: float) -> void:
+	_marks_for = [size, Wars.id]
+	_marks_at.clear()
+	k = maxf(0.85, k)
+	var roads := PackedVector2Array()
+	for r in Campaign.ROADS:
+		roads.append_array(_road(r[0], r[1]))
+	var full: Array[Rect2] = []
+	var camps: Array[Rect2] = []          # where an army would stand
+	for t in Campaign.TOWNS:
+		var big := _size_of(t, k)
+		full.append(Rect2(place(t) - Vector2.ONE * (big + 3.0), Vector2.ONE * (big + 3.0) * 2.0))
+		full.append(_name_box(t, k))
+		camps.append(Rect2(place(t) + Vector2(-27, -64) * k, Vector2(60, 66) * k))
+	for t in Campaign.TOWNS:
+		if not Landmarks.has(t):
+			continue
+		var side := (58.0 if Campaign.TOWNS[t].worth > 9 else 48.0) * k
+		var gap := _size_of(t, k) + side * 0.5
+		var best := INF
+		for way in [Vector2(1, -0.45), Vector2(-1, -0.45), Vector2(0.75, -0.95), Vector2(-0.75, -0.95), Vector2(0, -1.05), Vector2(1.1, 0.1), Vector2(-1.1, 0.1), Vector2(1.45, -0.3), Vector2(-1.45, -0.3), Vector2(1.7, 0.2), Vector2(-1.7, 0.2), Vector2(1.3, 0.7), Vector2(-1.3, 0.7)]:
+			var r := Rect2(place(t) + way * gap - Vector2.ONE * side * 0.5, Vector2.ONE * side)
+			var cost: float = way.length() * 9.0
+			for o in full:
+				cost += r.intersection(o).get_area() / (side * side) * 90.0
+			for o in camps:
+				cost += r.intersection(o).get_area() / (side * side) * 34.0
+			for p in roads:
+				cost += 1.6 if r.grow(-side * 0.12).has_point(p) else 0.0
+			if not Rect2(Vector2(8, 60), size - Vector2(16, 190)).encloses(r):
+				cost += 60.0
+			if cost < best:
+				best = cost
+				_marks_at[t] = r
+		full.append(_marks_at[t])
+
+
+func _name_size(t: String) -> int:
+	var worth: int = Campaign.TOWNS[t].worth
+	return 23 if worth > 20 else (19 if worth >= 6 else 17)
+
+
+## Where the name of a town is written.
+func _name_box(t: String, k: float) -> Rect2:
+	var p := place(t)
+	var big := _size_of(t, k)
+	var px := _name_size(t)
+	var wide := hud.title_font.get_string_size(Campaign.TOWNS[t].name, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	var at := p + Vector2(-wide * 0.5, big + 5.0 + px * 0.8)
+	match Campaign.TOWNS[t].get("label", ""):          # another name needs the room below
+		"up":
+			at.y = p.y - big - 12.0
+		"left":
+			at = p + Vector2(-wide - big - 12.0, px * 0.75)
+	return Rect2(at - Vector2(0, px * 0.8), Vector2(wide, px))
+
+
 func _town(t: String, k: float) -> void:
 	var w: Dictionary = Campaign.TOWNS[t]
 	var p := place(t)
@@ -662,14 +759,11 @@ func _town(t: String, k: float) -> void:
 	draw_circle(p, big * 0.35, Color("e9dfc0"))
 	if c.owner[t] == Wars.NEUTRAL:
 		col = Palette.NEUTRAL
-	var px := 23 if w.worth > 20 else (19 if w.worth >= 6 else 17)
-	var wide := hud.title_font.get_string_size(w.name, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
-	var at := p + Vector2(-wide * 0.5, big + 5.0 + px * 0.8 + (13.0 * k if c.army_at(t) else 0.0))
-	match w.get("label", ""):          # another name needs the room below
-		"up":
-			at.y = p.y - big - 12.0
-		"left":
-			at = p + Vector2(-wide - big - 12.0, px * 0.75)
+	var px := _name_size(t)
+	var box := _name_box(t, k)
+	var at := Vector2(box.position.x, box.end.y - px * 0.2)
+	if c.army_at(t) and w.get("label", "") == "":
+		at.y += 13.0 * k
 	draw_string_outline(hud.title_font, at, w.name, HORIZONTAL_ALIGNMENT_LEFT, -1, px, 6, Color("d8c79c", 0.85))
 	draw_string(hud.title_font, at, w.name, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Palette.INK)
 	if c.owner[t] == Wars.NEUTRAL:
@@ -688,11 +782,12 @@ func _stand(i: int) -> Vector2:
 			at = minf(at, (p.size() - 1) * 0.55)
 		var n := mini(int(at), p.size() - 2)
 		return p[n].lerp(p[n + 1], at - n)
-	if c.armies[i].at == "":
-		return Vector2(-999, -999)
 	if not c.pending.is_empty() and c.pending.att == i:
 		return _road(c.pending.from, c.pending.at)[7]
-	return place(c.armies[i].at)
+	if c.armies[i].at == "":
+		return Vector2(-999, -999)
+	# The city's corps camps beside the town, so an army there stays in sight.
+	return place(c.armies[i].at) + (Vector2(46, 26) * _k() if c.armies[i].state == "ff" and c.army_at(c.armies[i].at) else Vector2.ZERO)
 
 
 ## Three soldiers and a flag stand for an army. The bar shows its strength.
@@ -721,7 +816,7 @@ func _figures(i: int, k: float) -> void:
 		if _flags == null:
 			_flags = load(Style.art("flags"))
 		var fc := Vector2(_flags.get_width() / 4.0, _flags.get_height() / float(Nations.COATS.size()))
-		draw_texture_rect_region(_flags, Rect2(foot - Vector2(6, 60) * k, Vector2(32, 48) * k), Rect2(Vector2(fc.x * (int(_clock * 5.0 + i) % 4), fc.y * Nations.COATS.find(a.state)), fc), tone)
+		draw_texture_rect_region(_flags, Rect2(foot - Vector2(6, 60) * k, Vector2(32, 48) * k), Rect2(Vector2(fc.x * (int(_clock * 5.0 + i) % 4), fc.y * Nations.COATS.find(coat.left(2))), fc), tone)
 		cloth.clear()
 	elif a.court != "":
 		_court_flag(a.court, f, wave, k, tone)
@@ -767,6 +862,38 @@ func _court_flag(court: String, f: Vector2, wave: float, k: float, tone: Color) 
 			draw_colored_polygon(PackedVector2Array([f + Vector2(x0, y0 + j * 9) * k, f + Vector2(x1, y1 + j * 9) * k, f + Vector2(x1, y1 + j * 9 + 9) * k, f + Vector2(x0, y0 + j * 9 + 9) * k]), col * tone)
 
 
+## Silver on the road: a covered wagon beside the town where each train rests tonight.
+func _trains(k: float) -> void:
+	if c.bank.is_empty():
+		return
+	k = maxf(0.85, k)
+	var n := {}
+	for t in c.bank.trains:
+		var i: int = n.get(t.at, 0)
+		n[t.at] = i + 1
+		if t.at != t.to:
+			var on := _road(t.at, Banker.next_town(t.at, t.to))
+			for j in range(3, 10, 2):
+				draw_line(on[j], on[j + 1], Color("b0862c"), 5.0 * k, true)
+		var p := place(t.at) + Vector2(-44 - 34 * (i % 2), 14 + 26 * (i / 2)) * k
+		draw_set_transform(p, 0, Vector2.ONE * k)
+		var top := PackedVector2Array([Vector2(-17, -4), Vector2(-15, -17), Vector2(-6, -21), Vector2(6, -21), Vector2(15, -17), Vector2(17, -4)])
+		draw_colored_polygon(top, Color("8d7a55") if t.hidden else Color("e6dcc0"))
+		top.append(top[0])
+		draw_polyline(top, Palette.INK, 1.8, true)
+		for x in [-7, 0, 7]:
+			draw_line(Vector2(x, -5), Vector2(x * 0.9, -20), Color(Palette.INK, 0.6), 1.2, true)
+		draw_rect(Rect2(-18, -5, 36, 6), Color("7a5534"))
+		draw_rect(Rect2(-18, -5, 36, 6), Palette.INK, false, 1.5)
+		for x in [-10, 10]:
+			draw_circle(Vector2(x, 3), 6.0, Palette.INK)
+			draw_circle(Vector2(x, 3), 3.8, Color("a07a4c"))
+		draw_set_transform(Vector2.ZERO)
+		var s := str(t.sum)
+		draw_string_outline(hud.font, p + Vector2(-20, 24) * k, s, HORIZONTAL_ALIGNMENT_CENTER, 40 * k, 17, 6, Color("d8c79c", 0.9))
+		draw_string(hud.font, p + Vector2(-20, 24) * k, s, HORIZONTAL_ALIGNMENT_CENTER, 40 * k, 17, Palette.INK)
+
+
 ## Flooded land around a town: a lake with engraved ripples.
 func _water(p: Vector2, k: float) -> void:
 	var edge := PackedVector2Array()
@@ -809,7 +936,7 @@ func _plan(k: float) -> void:
 		if how == 0:
 			continue
 		var p := _road(a.at, t)
-		var foe := c.army_at(t)
+		var foe := _met(t)
 		var col := Palette.BAD if foe else Palette.FRANCE
 		var here: bool = t == spot
 		var tip := p[9]
@@ -863,6 +990,15 @@ func _top() -> void:
 	var w := 760.0
 	var x := (size.x - w) * 0.5
 	_box(Rect2(x, 4, w, 64))
+	if c.lead == "ff":
+		_box(Rect2(x, 70, w, 34))
+		var worth := Banker.wealth(c)
+		_put(Vector2(x + 18, 93), "Worth %d of %d" % [worth, Banker.GOAL], 18, Palette.GOOD.darkened(0.4) if worth >= Banker.GOAL else Palette.INK)
+		var gap := Banker.ahead(c)
+		var calm: bool = absf(gap) <= Banker.AHEAD
+		_put(Vector2(x + 240, 93), "In balance" if calm else "%s far ahead" % ("France is" if gap > 0.0 else "The allies are"), 18, Palette.GOOD.darkened(0.4) if calm else Palette.BAD, null, 280, HORIZONTAL_ALIGNMENT_CENTER)
+		var free := ceili(c.will[2])
+		_put(Vector2(x + w - 248, 93), "Liberty %d, keep %d" % [free, Banker.FREE], 18, Palette.BAD if free < Banker.FREE + 8 else Palette.INK)
 	if not c.kassel.is_empty():
 		# What the regent is judged by: the chest, the men and the patience of the people at home.
 		_box(Rect2(x, 70, w, 34))
@@ -877,7 +1013,7 @@ func _top() -> void:
 	_put(Vector2(x + 260, 60), "%d week%s to %s" % [left, "" if left == 1 else "s", Wars.now.end], 17, Palette.INK_SOFT, null, 240, HORIZONTAL_ALIGNMENT_CENTER)
 	for side in 2:
 		var bx := x + 18 + side * (w - 18 * 2 - 230)
-		_put(Vector2(bx, 32), "%s's will to fight  %d" % [Campaign.LAND[side], ceili(c.will[side])], 18)
+		_put(Vector2(bx, 32), "%s will to fight  %d" % ["The allies'" if c.lead == "ff" and side == 1 else Campaign.LAND[side] + "'s", ceili(c.will[side])], 18)
 		draw_rect(Rect2(bx, 42, 230, 14), Color(Palette.INK, 0.25))
 		draw_rect(Rect2(bx, 42, 230 * c.will[side] / 100.0, 14), Palette.side(side))
 		draw_rect(Rect2(bx, 42, 230, 14), Palette.INK, false, 1.5)
@@ -890,7 +1026,10 @@ func _panel() -> void:
 	var a := army()
 	var there := c.army_at(spot)
 	var fed := _lines
-	lines.append([t.name, 27, Palette.INK])
+	lines.append([t.name.trim_prefix("To ") if c.lead == "ff" else t.name, 27, Palette.INK])
+	if c.lead == "ff":
+		_silver_road(lines, a, there)
+		return
 	if c.owner[spot] == Wars.NEUTRAL:
 		_far(lines, t)
 		return
@@ -957,6 +1096,37 @@ func _panel() -> void:
 		_threats(lines, a, spot)
 	elif a == null or c.can_march(a, spot) == 0:
 		lines.append(["Ground: %s" % Ground.KINDS[Ground.at(spot).kind].name.to_lower(), 18, Palette.INK_SOFT])
+	_sheet(lines)
+
+
+## The panel for the banker: who stands here, what travels here, and what the raiders may do.
+func _silver_road(lines: Array, a: CampaignArmy, there: CampaignArmy) -> void:
+	if c.owner[spot] == Wars.NEUTRAL:
+		lines.append(["Your free city" if spot == "frankfurt" else "Neutral", 18, Palette.INK_SOFT])
+	else:
+		lines.append(["%s hands." % Campaign.OF[c.owner[spot]], 18, Palette.INK_SOFT])
+	for b in Banker.COURTS:
+		if Banker.target(c, b) == spot:
+			lines.append(["Silver for %s goes here" % Banker.COURTS[b].name, 18, Palette.INK])
+	if there:
+		lines.append([there.title, 20, Palette.side(there.side).darkened(0.25)])
+		lines.append(["%d men%s" % [there.men(), ", short of food" if there.hungry > 0 else ""], 18, Palette.INK])
+	if a and a.at == spot:
+		lines.append([a.title, 21, Palette.FRANCE])
+		lines.append(["%d men, %s" % [a.men(), CampRow.grade(_grade(a)).to_lower()], 18, Palette.INK])
+		if a.tired > 0:
+			lines.append(["Tired from a forced march", 18, Palette.WARN])
+		if a.steps > 1:
+			lines.append(["Done for this week", 18, Palette.INK_SOFT])
+	for t in c.bank.trains:
+		if t.at == spot:
+			lines.append(["%d,000 for %s%s" % [t.sum, Banker.COURTS[t.court].name, ", in barrels" if t.hidden else ""], 18, Color("7a5a12")])
+			lines.append(["Raiders find it %d times in 100" % roundi(Banker.chance(c, t) * 100.0), 17, Palette.BAD])
+	if a and a.at != "" and spot != a.at and c.can_march(a, spot) > 0:
+		lines.append(["March here", 20, Palette.FRANCE])
+		if c.can_march(a, spot) == 2:
+			lines.append(["Forced march: %d men in 100 fall out" % roundi(c.stragglers(c.player) * 100.0), 18, Palette.WARN])
+	lines.append(["Ground: %s" % Ground.KINDS[Ground.at(spot).kind].name.to_lower(), 18, Palette.INK_SOFT])
 	_sheet(lines)
 
 
@@ -1027,6 +1197,10 @@ func advice() -> String:
 	var touch := kind == Controls.Kind.TOUCH
 	var mouse := kind == Controls.Kind.KEYS
 	var a := army()
+	if c.lead == "ff" and a and c.bank.trains.is_empty() and spot == a.at and a.steps == 0:
+		return "No silver is on the road. " + ("Tap Bank to lend." if touch else ("Open the Bank to lend." if mouse else "Press RT to open the bank."))
+	if c.lead == "ff" and a and a.steps == 0 and spot == a.at and c.bank.trains.any(func(t): return t.at == a.at):
+		return "The corps rides with the wagons here if it stays. Now " + ("press End week." if touch else "press %s to end the week." % Controls.prompt("pause", kind))
 	var free := c.mine().filter(func(x): return x.at != "" and x.steps == 0 and (Courts.stance(c, x.court) < 2 or x.side == 1) if x.court != "" else x.at != "" and x.steps == 0)
 	var end := "press End week." if touch else "press %s to end the week." % Controls.prompt("pause", kind)
 	if free.is_empty() and (a == null or c.can_march(a, spot) == 0):
@@ -1036,15 +1210,19 @@ func advice() -> String:
 		var where: String = Campaign.TOWNS[next.at].name
 		return "%s at %s can still march. %s" % [next.who(), where, "Tap it." if touch else ("Click it." if mouse else "Press RB to pick it.")]
 	var t: String = Campaign.TOWNS[spot].name
-	if c.owner[spot] == Wars.NEUTRAL:
+	if _till(spot) and c.lead == "ff":
+		return "%s to open the bank." % ("Tap it again" if touch else ("Click it" if mouse else "Press A"))
+	if c.owner[spot] == Wars.NEUTRAL and c.lead != "ff":
 		return ("%s to open the Purse: hired regiments and loans." if c.kassel.is_empty() else "%s to open the contracts.") % ("Tap it again" if touch else ("Click it" if mouse else "Press A"))
 	if c.can_march(a, spot) > 0:
-		var verb := "attack" if c.army_at(spot) else "march"
+		var verb := "attack" if _met(spot) else "march"
 		return ("Tap %s again to %s." if touch else ("Click %s to %s." if mouse else "Press A at %s to %s.")) % [t, verb]
 	if spot != a.at and Courts.refuses(c, a, spot) != "":
 		return Courts.refuses(c, a, spot) + ". Open Courts to win it back."
 	if spot != a.at:
 		return "%s is too far. Pick a town with an arrow." % t
+	if c.lead == "ff":
+		return "The corps is ready. Pick a town with an arrow, or bring it home for the next train."
 	return "%s is ready. %s A red arrow attacks. An army that stays holds its town." % [a.who(), "Tap a town with an arrow." if touch else ("Click a town with an arrow." if mouse else "Move the stick to a town with an arrow.")]
 
 

@@ -244,7 +244,7 @@ func open_menu(title: String, lines: Array, choices: Array, table: Array = [], w
 
 
 ## A page of history. It can be left with one press.
-func open_history(title: String, page: Dictionary, back: Array, other := []) -> void:
+func open_history(title: String, page: Dictionary, back: Array, other := [], town := "") -> void:
 	open_menu(title, page.text, [back] if other.is_empty() else [back, other, ["new", "Back"]], [], 0.0)
 	back_choice = back[0] if other.is_empty() else "new"
 	var at := page.text.size() as int + 1
@@ -263,6 +263,40 @@ func open_history(title: String, page: Dictionary, back: Array, other := []) -> 
 		_menu_box.add_child(box)
 		_menu_box.move_child(box, at)
 		at += 1
+	if Landmarks.has(town):
+		_menu_box.add_child(_landmark_row(town))
+		_menu_box.move_child(_menu_box.get_child(-1), 1)
+
+
+## The picture of a landmark, with its name and its story beside it.
+func _landmark_row(town: String) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+	var sheet: Texture2D = load(Style.art("landmarks"))
+	var cut := AtlasTexture.new()
+	cut.atlas = sheet
+	cut.region = Landmarks.cell(town, sheet.get_size())
+	var pic := TextureRect.new()
+	pic.texture = cut
+	pic.custom_minimum_size = Vector2(150, 150)
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.modulate = Color(0.95, 0.90, 0.80)
+	row.add_child(pic)
+	var box := VBoxContainer.new()
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 2)
+	for part in [[Landmarks.LIST[town].name, title_font, 25, Palette.INK], [Landmarks.LIST[town].note, font, 19, Palette.INK_SOFT]]:
+		var t := Label.new()
+		t.text = part[0]
+		t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		t.custom_minimum_size.x = 472
+		t.add_theme_font_override("font", part[1])
+		t.add_theme_font_size_override("font_size", part[2])
+		t.add_theme_color_override("font_color", part[3])
+		box.add_child(t)
+	row.add_child(box)
+	return row
 
 
 ## The playbook. Cards stand in rows of four, and the suggested play has the focus.
@@ -472,6 +506,78 @@ func open_contracts(c: Campaign, focus_on := "") -> void:
 	first.grab_focus.call_deferred()
 
 
+## The bank in Frankfurt: four courts that borrow, the silver on the road, and what the city can do for itself.
+func open_bank(c: Campaign, focus_on := "") -> void:
+	var week := Banker.weekly(c)
+	var lines := ["The chest holds %d,000 gulden. This week should bring %d,000. With good debts the city is worth %d,000, and you want %d,000 by September." % [c.bank.gold, week, Banker.wealth(c), Banker.GOAL]]
+	open_menu("The bank of Frankfurt", lines, [["campaign:map", "Back to the map"], ["campaign:balance", "The books"]])
+	_menu_box.add_theme_constant_override("separation", 7)
+	(_menu_box.get_child(1) as Label).custom_minimum_size.x = 1160
+	var good := Palette.GOOD.darkened(0.4)
+	var first: Button = null
+	var at := 2
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	for id in Banker.COURTS:
+		var b: Dictionary = Banker.COURTS[id]
+		var why := Banker.block(c, id)
+		var w: float = c.will[b.side]
+		var about := [["%s. Will to fight %d" % ["Fights for France" if b.side == 0 else "One of the allies", ceili(w)], good if w > 45.0 else Palette.BAD.darkened(0.1)],
+			["Trusts you %d. Owes you %s." % [roundi(c.bank.trust[id]), "%d,000" % Banker.owed(c, id) if Banker.owed(c, id) > 0 else "nothing"], Palette.INK]]
+		var card := PurseCard.new(b.name, about, [why if why != "" else "Lend at %d in 100" % Banker.rate(c, id), Palette.INK_SOFT if why != "" else Palette.FRANCE], title_font, 287, 138)
+		card.pressed.connect(func(): menu_choice.emit("campaign:court_desk:" + id))
+		_live(card)
+		row.add_child(card)
+		if first == null or id == focus_on:
+			first = card
+	_menu_box.add_child(row)
+	_menu_box.move_child(row, at)
+	at += 1
+	# Loans that run, then silver that still travels.
+	var grid := GridContainer.new()
+	grid.columns = 5
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	for i in c.bank.loans.size():
+		var l: Dictionary = c.bank.loans[i]
+		var card := PurseCard.new(Banker.COURTS[l.court].name, [["Owes %d,000" % l.owed + (". Late %d time%s." % [l.late, "" if l.late == 1 else "s"] if l.late > 0 else "."), Palette.INK if l.late == 0 else Palette.BAD.darkened(0.1)]],
+			["%d a week, %d left" % [Banker.part(l), l.left], Palette.FRANCE], title_font, 228, 96, -1, true)
+		card.pressed.connect(func(): menu_choice.emit("campaign:debt:%d" % i))
+		_live(card)
+		grid.add_child(card)
+		if focus_on == "loan%d" % i:
+			first = card
+	for t in c.bank.trains:
+		var a := Banker.corps(c)
+		var card := PurseCard.new("Wagons to %s" % Banker.COURTS[t.court].name, [["%d,000 at %s." % [t.sum, Campaign.TOWNS[t.at].name], Palette.INK]],
+			["Your corps is there" if a.at == t.at else ("Hidden in barrels" if t.hidden else "Nobody guards it"), good if a.at == t.at or t.hidden else Palette.BAD.darkened(0.1)], title_font, 228, 96)
+		card.focus_mode = FOCUS_NONE
+		card.mouse_filter = MOUSE_FILTER_IGNORE
+		grid.add_child(card)
+	if grid.get_child_count() > 0:
+		_menu_box.add_child(grid)
+		_menu_box.move_child(grid, at)
+		at += 1
+	else:
+		grid.free()
+	var acts := HBoxContainer.new()
+	acts.add_theme_constant_override("separation", 8)
+	for x in [
+		["bank_gift", "Gifts for the generals", "It costs %d,000 gulden. The city gains %d liberty." % [Banker.GIFT[0], Banker.GIFT[1]], Banker.can_give(c), Banker.REST - (c.week - c.bank.gave)],
+		["bank_hire", "Hire more men", "%d recruits for your corps. It costs %d,000 gulden." % [Banker.COMPANY[1], Banker.COMPANY[0]], Banker.can_hire(c), Banker.REST - (c.week - c.bank.hired)]]:
+		var foot := ["Do it now", Palette.FRANCE] if x[3] else ["Again in %d week%s" % [x[4], "" if x[4] == 1 else "s"] if x[4] > 0 else "Not now", Palette.INK_SOFT]
+		var card := PurseCard.new(x[1], [[x[2], Palette.INK]], foot, title_font, 582, 92)
+		card.pressed.connect(func(): menu_choice.emit("campaign:" + x[0]))
+		_live(card)
+		acts.add_child(card)
+		if x[0] == focus_on:
+			first = card
+	_menu_box.add_child(acts)
+	_menu_box.move_child(acts, at)
+	back_choice = "campaign:map"
+	first.grab_focus.call_deferred()
+
+
 ## The character of a state: its gauge, what it can and cannot do, and three things to do about it.
 func open_nation(c: Campaign, focus_on := "", town := "") -> void:
 	var side := c.player
@@ -517,7 +623,7 @@ func open_nation(c: Campaign, focus_on := "", town := "") -> void:
 
 ## The ministry: every reform on one sheet, in three rows of three.
 func open_reforms(c: Campaign, focus_on := "") -> void:
-	var lines := [("Your will to fight: %d. One decree runs at a time." if c.lead == "" else "Patience at home: %d. One decree runs at a time.") % ceili(c.will[c.seat()])]
+	var lines := [("Your will to fight: %d. One decree runs at a time." if c.lead == "" else {"hk": "Patience at home: %d. One decree runs at a time.", "ff": "The liberty of the city: %d. One decree runs at a time."}.get(c.lead, "")) % ceili(c.will[c.seat()])]
 	if c.shaken[c.seat()] > 0:
 		lines[0] += " After the defeat nobody defends the old ways, so a decree costs half the will."
 	else:
@@ -529,6 +635,7 @@ func open_reforms(c: Campaign, focus_on := "") -> void:
 	_menu_box.add_theme_constant_override("separation", 6)
 	(_menu_box.get_child(1) as Label).custom_minimum_size.x = 1160
 	var foe := Label.new()
+	foe.visible = c.lead != "ff"
 	foe.text = "%s's reforms: %s." % [Campaign.LAND[1 - c.player], ", ".join(theirs) if not theirs.is_empty() else "none yet"]
 	_menu_box.add_child(foe)
 	_menu_box.move_child(foe, 2)
@@ -537,7 +644,7 @@ func open_reforms(c: Campaign, focus_on := "") -> void:
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
 	var first: ReformCard = null
-	for id in Reforms.of(c.seat()):
+	for id in Reforms.of(c.seat(), c.lead):
 		var card := ReformCard.new(id, c, title_font)
 		card.pressed.connect(func(): menu_choice.emit("campaign:reform:" + id))
 		_live(card)
@@ -760,7 +867,7 @@ func _draw_top() -> void:
 	for s in 2:
 		var x := 10.0 if s == 0 else size.x - w - 10.0
 		draw_rect(Rect2(x, 8, w, 48), Color(Palette.PAPER, 0.94))
-		_text(Vector2(x + 10, 29), Campaign.LAND[s], 20, Palette.INK)
+		_text(Vector2(x + 10, 29), main.side_name(s), 20, Palette.INK)
 		var st := b.strength(s)
 		_text(Vector2(x + 10, 29), "%d%% in the fight" % roundi(st * 100), 18, Palette.INK_SOFT, w - 20, HORIZONTAL_ALIGNMENT_RIGHT)
 		draw_rect(Rect2(x + 10, 38, w - 20, 9), Color(Palette.INK, 0.25))
@@ -800,7 +907,7 @@ func _draw_keys(mid: float) -> void:
 	var left := b.hold_left()
 	var w := n * 34.0 + 10.0
 	if left >= 0.0:
-		var who: String = Campaign.LAND[b.held[0]]
+		var who: String = main.side_name(b.held[0])
 		var text := "%s wins in %d:%02d" % [who, ceili(left) / 60, ceili(left) % 60]
 		w += font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x + 14.0
 		draw_rect(Rect2(mid - w * 0.5, 58, w, 28), Color(Palette.PAPER, 0.94))

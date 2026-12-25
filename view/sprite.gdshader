@@ -16,6 +16,7 @@ uniform vec2 cell = vec2(80.0, 80.0);
 uniform vec2 grid = vec2(16.0, 8.0);
 uniform vec2 foot = vec2(40.0, 14.0);     // pixels from the left and bottom edges to the ground point
 uniform float texel = 0.125;              // metres per pixel
+uniform bool broad = false;                // a building: its near side lies on the ground in front of the ground point
 uniform float fixed_row = -1.0;           // 0 or more: ignore the facing
 uniform float view_yaw = 0.0;
 
@@ -35,7 +36,8 @@ void vertex() {
 	vec3 at = MODEL_MATRIX[3].xyz + INV_VIEW_MATRIX[0].xyz * off.x + INV_VIEW_MATRIX[1].xyz * off.y;
 	vec4 clip = PROJECTION_MATRIX * VIEW_MATRIX * vec4(at, 1.0);
 	// Pull the depth toward the camera, so the ground does not cut off boots and hooves.
-	vec4 near = PROJECTION_MATRIX * VIEW_MATRIX * vec4(at + INV_VIEW_MATRIX[2].xyz * pull, 1.0);
+	float toward = pull + (broad ? max(0.0, -off.y) * INV_VIEW_MATRIX[1].y / max(0.2, INV_VIEW_MATRIX[2].y) * 1.1 : 0.0);
+	vec4 near = PROJECTION_MATRIX * VIEW_MATRIX * vec4(at + INV_VIEW_MATRIX[2].xyz * toward, 1.0);
 	POSITION = vec4(clip.xy, near.z / near.w * clip.w, clip.w);
 }
 

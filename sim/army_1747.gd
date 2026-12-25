@@ -12,6 +12,7 @@ const G := 4
 const SIZE := [1.08, 0.95]      # The French came with more men. Set from tools/campaign_balance.gd.
 
 const ALONE := 1.10
+const WATCHED := 1.22          # the allies while Frankfurt looks on, with nobody to rent them regiments
 
 const HESSIAN := {"name": "Prince Frederick", "text": "The regent's son. His wife is a daughter of the king of Britain. Last year he took 6,000 Hessians to Scotland.",
 	"trait": ["Known to the ranks", "Losses shake his men a little less."], "boons": {"nerve": 0.96}}

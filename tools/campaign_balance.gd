@@ -3,6 +3,7 @@ extends SceneTree
 ## godot --headless -s tools/campaign_balance.gd -- FIRST COUNT [log] [plain] [austria] [dutch]
 ## "plain": the player's side never reforms, takes no orders and does not talk to the courts. "austria": the player is Austria.
 ## "hessian": the player rents out regiments. "home" never rents one, "greedy" takes the best price, Versailles too.
+## "bank": the player is the banker of Frankfurt. "idle" and "ally": see _bank().
 ## "dutch": the war of 1747. "poor": the Dutch reform, but never hire, borrow or buy recruits. "plain" leaves out both.
 
 ## What a careful Austrian player would say to the courts.
@@ -55,6 +56,50 @@ func _regent(c: Campaign, greedy: bool) -> void:
 		Landgrave.levy(c)
 
 
+## A banker who feeds the weaker side, hides what he cannot guard, and rides with the biggest train.
+## "ally": he lends to the allies only. "idle": he never lends.
+func _bank(c: Campaign, only: bool) -> void:
+	var weak := 0 if Banker.ahead(c) < 0.0 else 1
+	var a := Banker.corps(c)
+	for k in 3:
+		var best := ""
+		var top := -INF
+		for b in Banker.COURTS:
+			var side: int = Banker.COURTS[b].side
+			if Banker.block(c, b, 80) != "" or c.will[side] < 25.0 or (only and side == 0):
+				continue
+			var t := Banker.tilt(c) + (80 if side == 1 else -80)
+			var x := Banker.rate(c, b) * (1.0 - Banker.late(c, b) * 0.5) + (minf(20.0, absf(Banker.ahead(c)) * 0.6) if side == weak else 0.0) - maxf(0.0, absi(t) - 130) * 0.2
+			if x > top:
+				top = x
+				best = b
+		if best == "" or c.week > Campaign.WEEKS - 4 or c.bank.gold < 90:
+			break
+		var guard: bool = a.at == "frankfurt" and not c.bank.trains.any(func(t): return t.at == "frankfurt")
+		Banker.lend(c, best, 80, "plain" if guard else "barrels")
+	if c.will[2] < 55.0:
+		Banker.give(c)
+	if a.strength() < 0.7:
+		Banker.hire(c)
+	# A bank stops a winner.
+	if absf(Banker.ahead(c)) > 35.0 and not only:
+		for i in range(c.bank.loans.size() - 1, -1, -1):
+			if Banker.COURTS[c.bank.loans[i].court].side == 1 - weak:
+				Banker.call_in(c, i)
+				break
+
+
+func _escort(c: Campaign) -> void:
+	var a := Banker.corps(c)
+	if c.bank.trains.any(func(t): return t.at == a.at):
+		return
+	for k in 2:
+		if a.at != "frankfurt" and c.pending.is_empty() and (k == 0 or a.strength() > 0.8):
+			var to := Banker.next_town(a.at, "frankfurt")
+			if c.can_march(a, to) > 0:
+				c.march(a, to)
+
+
 ## Acts of state, as a sensible player would use them.
 func _state(c: Campaign, me: int) -> void:
 	match Temper.id_of(me):
@@ -85,14 +130,16 @@ func _init() -> void:
 	var plain := "plain" in arg
 	var dutch := "dutch" in arg
 	var kassel := "hessian" in arg
-	var me := int("austria" in arg or dutch or kassel)
+	var bank := "bank" in arg
+	var me := int(bank or "austria" in arg or dutch or kassel)
 	var won := [0, 0]
 	var good := 0
 	for s in range(int(arg[0]), int(arg[0]) + int(arg[1])):
-		var c := Campaign.begin_kassel(s) if kassel else Campaign.begin_1747(s) if dutch else Campaign.begin(["saint_hilaire", "friant", "broussier", "new_man"][s % 4] if me == 0 else Leaders.CHIEFS.keys()[s % 3], s, true, me)
+		var c := Campaign.begin_frankfurt(s) if bank else Campaign.begin_kassel(s) if kassel else Campaign.begin_1747(s) if dutch else Campaign.begin(["saint_hilaire", "friant", "broussier", "new_man"][s % 4] if me == 0 else Leaders.CHIEFS.keys()[s % 3], s, true, me)
 		var fights := [0, 0]
 		var events := 0
 		var guard := 0
+		var raids := [0, 0]
 		while c.result() < 0 and guard < 3000:
 			guard += 1
 			if not c.event.is_empty():
@@ -103,6 +150,8 @@ func _init() -> void:
 				if log:
 					print("   event ", id, ": ", said)
 			elif not c.pending.is_empty():
+				if Banker.raided(c):
+					raids[int(c.pending_odds() < 0.6)] += 1
 				if c.leads(c.defender()) and not MapCommander.stands(c):
 					c.fall_back()
 				else:
@@ -118,11 +167,14 @@ func _init() -> void:
 					print(c.date(), " will ", c.will, " ", c.armies.map(func(a): return "%s@%s %d%s" % [a.general.name.left(5), a.at, a.men(), " hungry" if a.hungry else ""]))
 			else:
 				if not plain and c.decree[c.seat()].is_empty() and c.will[c.seat()] > 55.0:
-					var open := Reforms.of(c.seat()).filter(func(id): return c.reform_block(id) == "")
+					var open := Reforms.of(c.seat(), c.lead).filter(func(id): return c.reform_block(id) == "")
 					if not open.is_empty():
 						c.start_reform(open[c.rng.randi() % open.size()])
 				if not plain:
-					if kassel:
+					if bank:
+						if not "idle" in arg:
+							_bank(c, "ally" in arg)
+					elif kassel:
 						if not "home" in arg:
 							_regent(c, "greedy" in arg)
 					else:
@@ -132,7 +184,7 @@ func _init() -> void:
 						if id != "" and c.can_answer(id) and not id in c.broken:
 							c.answer_order(id, int(c.rng.randf() < 0.3))
 				if not plain:
-					if kassel or dutch and "poor" in arg:
+					if bank or kassel or dutch and "poor" in arg:
 						pass
 					elif dutch:
 						_spend(c)
@@ -140,7 +192,9 @@ func _init() -> void:
 						Courts.paris(c)
 					else:
 						_woo(c)
-				for a in c.mine():
+				if bank:
+					_escort(c)
+				for a in [] if bank else c.mine():
 					if a.steps == 0 and c.pending.is_empty() and c.event.is_empty():
 						if c.can_build(a) and MapCommander.wants_depot(c, a):
 							c.build(a)
@@ -155,6 +209,9 @@ func _init() -> void:
 				if c.pending.is_empty():
 					c.end_week()
 		won[maxi(0, c.result())] += 1
+		if bank:
+			good += int(Banker.won(c))
+			print("BANK %d wealth %d liberty %d lost %d war %d week %d will %d %d raids %d %d men %.2f" % [int(Banker.won(c)), Banker.wealth(c), c.will[2], c.bank.lost, c.result(), c.week, c.will[0], c.will[1], raids[0], raids[1], Banker.corps(c).strength()])
 		if kassel:
 			good += int(Landgrave.won(c))
 			print("KASSEL %d chest %d men %.2f patience %d exposed %s war %d" % [int(Landgrave.won(c)), Landgrave.wealth(c), Landgrave.whole(c), c.will[2], c.kassel.exposed, c.result()])
@@ -163,7 +220,7 @@ func _init() -> void:
 		print("seed %d winner %d week %d will %s fights %s events %d vienna %d reforms %s %s deeds %s broken %d" % [s, c.result(), c.week, c.will, fights, events, c.owner[Wars.now.prize], c.armies.map(func(a): return a.reforms.size()), c.decreed.map(func(d): return d.size()), c.deeds, c.broken.size()])
 		if dutch:
 			print("purse %d debt %d credit %d hired %d home %d" % [c.purse.gold, Purse.debt(c), c.purse.credit, c.purse.hired.size(), c.purse.home.size()])
-	if kassel:
+	if kassel or bank:
 		print("REGENT %d" % good)
 	print("France %d, %s %d" % [won[0], Campaign.LAND[1], won[1]])
 	quit()
