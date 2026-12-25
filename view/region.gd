@@ -13,6 +13,7 @@ extends RefCounted
 ## crops          kinds of farm plot, drawn by lot. The numbers are the kinds in tools/bake_ground.gd.
 ## wheat, hedges  whether wheat stands tall, and how many field edges in five have a hedge
 ## water          color of rivers
+## sheets         the region whose trees, plants and houses it shares, if it has none of its own
 ## church         "onion" for the domes of the Danube lands, "tower" for an Italian bell tower
 
 const ALL := {
@@ -44,6 +45,36 @@ const ALL := {
 		"wash": [Vector3(0.660, 0.710, 0.470), Vector3(0.700, 0.740, 0.490), Vector3(0.770, 0.730, 0.470), Vector3(0.570, 0.480, 0.380), Vector3(0.780, 0.730, 0.530), Vector3(0.500, 0.550, 0.380), Vector3(0.610, 0.550, 0.450), Vector3(0.44, 0.38, 0.29)],
 		"mud": 0.95, "crops": [0, 1, 0, 2, 0, 1, 3, 0, 1, 0], "wheat": true, "hedges": 3, "church": "tower", "water": Vector3(0.48, 0.55, 0.54),
 	},
+	# The Mark Brandenburg: sand, heath and pine under a thin clear light.
+	"brandenburg": {
+		"sky": "d9d6c4", "fog": Vector2(430, 1550), "sun": "f7ecd0", "power": 0.15, "ambient": 0.61, "from": Vector2(-0.62, -0.8), "shade": Color(0.21, 0.19, 0.19, 0.40),
+		"tint": Vector3(0.82, 0.79, 0.71), "color": 0.60, "dark": 1.36,
+		"wash": [Vector3(0.735, 0.700, 0.510), Vector3(0.700, 0.700, 0.490), Vector3(0.820, 0.725, 0.490), Vector3(0.740, 0.640, 0.500), Vector3(0.830, 0.760, 0.580), Vector3(0.600, 0.580, 0.430), Vector3(0.720, 0.640, 0.510), Vector3(0.66, 0.57, 0.43)],
+		"mud": 0.9, "crops": [0, 4, 3, 0, 2, 0, 3, 4, 0, 1], "wheat": true, "hedges": 0, "church": "tower", "water": Vector3(0.46, 0.53, 0.53),
+	},
+	# Bohemia: rolling wheat, orchards along the roads, ochre plaster and heavy summer light.
+	"bohemia": {
+		"sky": "e3d8b8", "fog": Vector2(430, 1500), "sun": "ffeabc", "power": 0.20, "ambient": 0.60, "from": Vector2(-0.70, -0.9), "shade": Color(0.24, 0.18, 0.14, 0.44),
+		"tint": Vector3(0.84, 0.78, 0.67), "color": 0.70, "dark": 1.36,
+		"wash": [Vector3(0.690, 0.700, 0.450), Vector3(0.730, 0.730, 0.460), Vector3(0.855, 0.700, 0.430), Vector3(0.640, 0.490, 0.380), Vector3(0.830, 0.720, 0.490), Vector3(0.540, 0.570, 0.370), Vector3(0.670, 0.560, 0.430), Vector3(0.50, 0.40, 0.30)],
+		"mud": 0.95, "crops": [2, 0, 2, 1, 2, 4, 0, 3, 2, 1], "wheat": true, "hedges": 2, "church": "onion", "water": Vector3(0.48, 0.55, 0.48),
+	},
+	# Saxony in the fall: a low gold sun, haze over stubble and turned earth. Rossbach was fought in November.
+	"saxony": {
+		"sheets": "bohemia",
+		"sky": "dfcfae", "fog": Vector2(340, 1350), "sun": "ffdca2", "power": 0.22, "ambient": 0.59, "from": Vector2(-0.46, 0.8), "shade": Color(0.25, 0.18, 0.15, 0.42),
+		"tint": Vector3(0.83, 0.75, 0.64), "color": 0.60, "dark": 1.36,
+		"wash": [Vector3(0.730, 0.680, 0.460), Vector3(0.710, 0.690, 0.450), Vector3(0.800, 0.700, 0.470), Vector3(0.580, 0.460, 0.370), Vector3(0.840, 0.730, 0.510), Vector3(0.600, 0.540, 0.360), Vector3(0.620, 0.530, 0.420), Vector3(0.47, 0.38, 0.29)],
+		"mud": 1.1, "crops": [4, 3, 4, 0, 4, 3, 1, 4, 0, 3], "wheat": false, "hedges": 1, "church": "tower", "water": Vector3(0.46, 0.50, 0.46),
+	},
+	# Silesia toward winter: flat fields, a cold white sky and hard ground, as at Leuthen in December.
+	"silesia": {
+		"sheets": "bohemia",
+		"sky": "cdd0cd", "fog": Vector2(380, 1450), "sun": "eef0ec", "power": 0.10, "ambient": 0.65, "from": Vector2(-0.55, -0.5), "shade": Color(0.18, 0.18, 0.20, 0.34),
+		"tint": Vector3(0.79, 0.79, 0.77), "color": 0.52, "dark": 1.34,
+		"wash": [Vector3(0.740, 0.720, 0.560), Vector3(0.710, 0.710, 0.540), Vector3(0.700, 0.710, 0.540), Vector3(0.590, 0.510, 0.430), Vector3(0.800, 0.750, 0.610), Vector3(0.560, 0.550, 0.440), Vector3(0.620, 0.570, 0.490), Vector3(0.49, 0.43, 0.36)],
+		"mud": 0.95, "crops": [4, 0, 3, 1, 4, 0, 3, 2, 0, 4], "wheat": false, "hedges": 1, "church": "tower", "water": Vector3(0.50, 0.56, 0.58),
+	},
 }
 
 static var name := "danube"
@@ -57,7 +88,7 @@ static func enter(which: String) -> void:
 
 ## A sheet drawn for this region, such as "trees".
 static func art(sheet: String) -> String:
-	return Style.art("%s_%s" % [sheet, name])
+	return Style.art("%s_%s" % [sheet, now.get("sheets", name)])
 
 
 ## Where a shadow falls: direction on the ground, times its length per metre of height.

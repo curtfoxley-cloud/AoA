@@ -2235,3 +2235,136 @@ func test_landmarks_stand_where_they_should() -> void:
 	# A save from before the landmarks has no town in its name. It must still open, and as the same field.
 	var old := Ground.id_of("hill", "bavaria", 1, "ulm")
 	ok(Ground.town_of(old) == "" and Ground.field(old).hills[0].pos == Ground.field(old + ":ulm").hills[0].pos, "an old battlefield is unchanged")
+
+
+# --- Prussia, 1757 ----------------------------------------------------------
+
+func _prussia(s := 5) -> Campaign:
+	var c := Campaign.begin_1757(s)
+	c.event = {}
+	return c
+
+
+func test_the_map_of_1757_is_whole() -> void:
+	var c := _prussia()
+	var flags := {}
+	for t in Campaign.TOWNS:
+		var w: Dictionary = Campaign.TOWNS[t]
+		ok(not Campaign.neighbors(t).is_empty(), t + " has a road")
+		ok(not History.place(t).text.is_empty(), t + " has a page of history")
+		ok(Ground.AT.has(t), t + " has ground")
+		ok(Region.ALL.has(w.region), t + " lies in a region")
+		ok(FileAccess.file_exists("res://assets/art/trees_%s.png" % Region.ALL[w.region].get("sheets", w.region)), "the countryside is drawn")
+	for page in [History.war()] + Campaign.TOWNS.keys().map(History.place):
+		for w in page.words:
+			ok(w.size() == 2 and w[1].length() > 8, "every quotation has a speaker")
+	for a in c.armies:
+		for r in a.regiments:
+			ok(FileAccess.file_exists("res://assets/art/%s.png" % r.uniform), r.uniform + " is drawn")
+		flags[a.state] = true
+	ok(flags.size() == 4, "four flags: %s" % [flags.keys()])
+	ok(Palette.side(1) == Palette.FRANCE, "Prussia wears the blue")
+	Campaign.use("1809")
+	ok(Palette.side(1) == Palette.AUSTRIA, "and Austria keeps its gold in 1809")
+
+
+func test_the_king_rides() -> void:
+	var c := _prussia()
+	ok(c.armies[c.king].side == 1, "the King is with a Prussian army")
+	var to: int = Temper.rides(c)[0]
+	ok(Temper.act(c, 1, "ride", str(to)), "he rides over")
+	ok(c.king == to and Temper.with_king(c, c.armies[to]), "and arrives")
+	ok(Temper.block(c, 1, "ride") != "", "once a week")
+	ok(not Temper.rides(c).any(func(i): return c.armies[i].side == 0), "he never rides to the enemy")
+	var will: float = c.will[1]
+	Temper.after_battle(c, c.armies[0], c.armies[to], true)
+	ok(is_equal_approx(c.will[1], will - Temper.KING_LOST), "his defeat costs more")
+	var d := Campaign.from_dict(c.to_dict())
+	ok(d.king == to and Wars.id == "1757", "a save keeps his place")
+	Campaign.use("1809")
+
+
+func test_inner_lines_are_free() -> void:
+	var c := _prussia()
+	var a: CampaignArmy = c.armies[c.king]
+	for x in c.armies:
+		if x != a:
+			x.at = ""
+	a.at = "dresden"
+	var men := a.men()
+	c.march(a, "torgau")
+	c.march(a, "wittenberg")
+	ok(a.at == "wittenberg" and a.men() == men and a.tired == 0, "two marches at home cost nothing")
+	a.at = "dresden"
+	a.steps = 0
+	c.owner.leitmeritz = 1
+	c.march(a, "leitmeritz")
+	c.march(a, "jungbunzlau")
+	ok(a.men() < men and a.tired > 0, "but in Bohemia men fall out")
+	Campaign.use("1809")
+
+
+func test_the_allies_quarrel() -> void:
+	var c := _prussia()
+	var french: CampaignArmy = c.armies.filter(func(a): return a.state == "fo")[0]
+	var austrian: CampaignArmy = c.armies[0]
+	c.temper[0] = 2.0
+	ok(not Temper.sulks(c, french), "friends march")
+	c.temper[0] = 0.0
+	ok(Temper.sulks(c, french) and not Temper.sulks(c, austrian), "in a quarrel the French stay in camp, and the Austrians do not")
+	Campaign.use("1809")
+
+
+func test_events_reforms_and_orders_of_1757() -> void:
+	var c := _prussia()
+	for id in CampaignEvents.book():
+		var e: Dictionary = CampaignEvents.book()[id]
+		ok(Wars.fits(e), id + " belongs to this war")
+		for i in e.choices.size():
+			var d := _prussia(i + 2)
+			d.event = {"id": id, "army": d.king, "reg": d.armies[d.king].regiments[0].name}
+			ok(CampaignEvents.text(d) != "", id + " has words")
+			CampaignEvents.answer(d, i)
+			ok(d.event.is_empty(), "%s takes answer %d" % [id, i])
+	c = _prussia()
+	ok(Reforms.of(1).size() == 7 and Reforms.of(0).size() == 4, "each side has its reforms")
+	ok(c.start_reform("pr_volleys"), "a decree can be signed")
+	ok(Orders.LIST.values().filter(func(o): return o.get("war", "1809") is String and o.get("war", "1809") == "1757").size() == 12, "twelve plans")
+	for road in 3:
+		ok(c.can_answer(Orders.open_on(c, road)), "road %d is open" % road)
+	Campaign.use("1809")
+
+
+func test_a_battle_of_1757() -> void:
+	var c := _prussia()
+	var a: CampaignArmy = c.armies[c.king]
+	a.at = "leitmeritz"
+	c.armies[0].at = "prague"
+	ok(c.march(a, "prague") == "battle", "an attack on Prague")
+	var b := c.open_battle()
+	ok(b.player == 1 and Temper.voice(b, 1) == "pr", "Prussians, and their own word of command")
+	for i in range(1, b.units.size()):
+		for j in i:
+			ok(b.units[i].pos.distance_to(b.units[j].pos) > 25.0, "%s does not stand on %s" % [b.units[i].name, b.units[j].name])
+	b.concede(0)
+	var report: Dictionary = c.resolve(b)
+	ok(report.winner == 1 and c.owner.prague == 1, "Prague is taken")
+	Campaign.use("1809")
+
+
+func test_whole_wars_of_1757() -> void:
+	for s in 3:
+		var c := Campaign.begin_1757(s + 40)
+		var guard := 0
+		while c.result() < 0 and guard < 3000:
+			guard += 1
+			if not c.event.is_empty():
+				CampaignEvents.answer(c, 0)
+			elif not c.pending.is_empty():
+				c.leave_it()
+			elif c.foes_move:
+				c.next_step()
+			else:
+				c.end_week()
+		ok(c.result() >= 0 and c.ending().length() > 10, "the war ends with a story")
+	Campaign.use("1809")

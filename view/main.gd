@@ -208,7 +208,7 @@ func _title() -> void:
 	if not OS.has_feature("web"):
 		c.append(["quit", "Quit"])
 	hud.open_menu("The Age of Armies", [
-		"In a campaign you lead a state across the map, week by week, and fight the battles. You can lead France or Austria in 1809, or the Dutch Republic, Hesse-Kassel or Frankfurt in 1747. In the short war you lead one French division through five battles.",
+		"In a campaign you lead a state across the map, week by week, and fight the battles. You can lead France or Austria in 1809, Prussia in 1757, or the Dutch Republic, Hesse-Kassel or Frankfurt in 1747. In the short war you lead one French division through five battles.",
 		"An army breaks when only 35% of its men are left in the fight. It breaks sooner if the enemy holds more key ground. Hold all of it for five minutes and you win."], c)
 
 
@@ -408,6 +408,7 @@ func _choose_side() -> void:
 	hud.open_menu("Whom will you lead?", [], [
 		["campaign:side:0", "France, 1809", "Two armies, three German allies and little time. Break Austria's will before the truce, or hold Vienna when it comes."],
 		["campaign:side:1", "Austria, 1809", "Five corps, the first move and an empire to defend. The German kings may be won over."],
+		["campaign:prussia", "Prussia, 1757", "King Frederick and four fine armies, with enemies on three sides. March fast, strike first, and never fight them all at once."],
 		["campaign:dutch", "The Dutch Republic, 1747", "Four allied armies, too few men, and a purse. Hire regiments from Hesse-Kassel. Borrow in Frankfurt. Keep Maastricht until winter."],
 		["campaign:hesse", "Hesse-Kassel, 1747", "One small, fine corps and an empty chest. Rent your regiments to London, The Hague, Vienna or, in secret, Versailles. Come home rich, with men to spare."],
 		["campaign:frankfurt", "Frankfurt, 1747", "A free city, a full chest and hardly a soldier. Lend to both sides, guard your silver on the road, and see to it that nobody wins too much."],
@@ -524,6 +525,34 @@ func _new_dutch_war() -> void:
 	if input_kind == Controls.Kind.TOUCH:
 		lines.append("Tap a town to see what a march there would mean. Tap it again to march.")
 	hud.open_menu(Wars.now.title, lines, [["campaign:map", "To the map"], ["campaign:purse", "Open the Purse"], ["campaign:history", "What led to this war"]])
+
+
+func _new_prussian_war() -> void:
+	campaign = Campaign.begin_1757(int(Time.get_unix_time_from_system()))
+	_save_campaign()
+	map.chosen = campaign.king
+	_to_map()
+	var lines := ["It is 18 April 1757. Austria, France, Russia and the German Empire have agreed to cut Prussia into pieces. You are King Frederick. You hold Saxony, and you do not mean to wait.",
+		"The Austrians stand in Bohemia. The French and the Army of the Empire are still on the road, and they come in the summer. Strike at Prague before then, or beat each enemy as he arrives.",
+		"You stand in the middle. Between your own towns an army can march twice in a week and lose nobody. The crown on the map shows where the King rides.",
+		"Hold on until winter quarters at the end of October. You win if Dresden is still yours and the will of Prussia is %d or more. You also win if the coalition loses its will to fight." % Campaign.TRUCE]
+	if input_kind == Controls.Kind.TOUCH:
+		lines.append("Tap a town to see what a march there would mean. Tap it again to march.")
+	hud.open_menu(Wars.now.title, lines, [["campaign:map", "To the map"], ["campaign:nation", "What Prussia is like"], ["campaign:history", "What led to this war"]])
+
+
+func _prussian_rules() -> void:
+	hud.open_menu("How the map works", [
+		"Each week an army can march one road. It can force a second march. Between your own towns the second march is free. Elsewhere %d men in 100 fall out and the rest are tired." % roundi(campaign.stragglers(1) * 100.0),
+		"There is no attack button. To attack, march into an enemy army. To hold a town, leave an army there.",
+		"Signs on the map show heights, mountain valleys and river crossings. The army that holds the town gets that ground in the battle. An Austrian army that is left alone digs in.",
+		"Wagons use only your own towns, up to four roads from a depot. Without wagons an army gets no recruits, loses men each week and fights with low morale.",
+		"The army with the crown has the King. It fights better. A victory under his eyes is worth more, and a defeat costs more. Open Drill to send him to another army.",
+		"Drill is the edge of your army. Battles use it up, and quiet weeks bring it back.",
+		"The four courts of the coalition agree more when they win. When they quarrel, the French and the Army of the Empire stay in camp.",
+		"You win if Dresden is yours when the armies go into winter quarters, and your will is %d or more. If the enemy holds Dresden, your will falls every week." % Campaign.TRUCE],
+		[["campaign:map", "Back to the map"]])
+	hud.back_choice = "campaign:map"
 
 
 func _to_map() -> void:
@@ -732,6 +761,15 @@ func _act_choice(id: String, town: String) -> void:
 		hud.open_menu("Open the sluices", ["No French army can march into the town until the water falls. Your own can. Each town can be flooded once."], list, [], 0.0, true)
 		hud.back_choice = "campaign:nation:sluices"
 		return
+	if id == "ride" and town == "" and why == "":
+		var list := []
+		for i in Temper.rides(campaign):
+			var there: CampaignArmy = campaign.armies[i]
+			list.append(["campaign:act:ride:%d" % i, there.title, "At %s, with %s men." % [Campaign.TOWNS[there.at].name, Courts.thousands(there.men())]])
+		list.append(["campaign:nation:ride", "Back", ""])
+		hud.open_menu("Where does the King ride?", ["The King is with %s now." % campaign.armies[campaign.king].who().replace("The ", "the ")], list, [], 0.0, true)
+		hud.back_choice = "campaign:nation:ride"
+		return
 	if not Temper.act(campaign, campaign.player, id, town):
 		sound.play("drop")
 		hud.open_nation(campaign, id)
@@ -743,7 +781,10 @@ func _act_choice(id: String, town: String) -> void:
 		return
 	hud.close_menu()
 	map._color()
-	if town != "":
+	if id == "ride":
+		map.spot = campaign.armies[campaign.king].at
+		map.answer_paper("The King is with %s" % campaign.armies[campaign.king].who().replace("The ", "the "))
+	elif town != "":
 		map.spot = town
 		map._say("The water rises at %s" % Campaign.TOWNS[town].name, town, true)
 	else:
@@ -892,6 +933,8 @@ func _campaign_choice(part: PackedStringArray) -> void:
 				_choose_general(true)
 			else:
 				_choose_chief()
+		"prussia":
+			_new_prussian_war()
 		"dutch":
 			_new_dutch_war()
 		"hesse":
@@ -964,7 +1007,7 @@ func _campaign_choice(part: PackedStringArray) -> void:
 				hud.close_menu()
 				map.answer_paper("Refused: %s" % Orders.LIST[id].name if how == 2 else "Promised by %s: %s" % [campaign.date(campaign.promises[id].due).trim_suffix(" %d" % Wars.now.year), Orders.LIST[id].name])
 		"nations":
-			hud.open_menu("How each nation fights", Nations.CHARACTER.filter(func(n): return Wars.fits(n)).map(func(n): return "%s. %s" % [n.name, n.text]) + Campaign.NATIONS.map(func(n): return "%s. %s" % [n.name, n.text]),
+			hud.open_menu("How each nation fights", Nations.present().map(func(n): return "%s. %s" % n) + Campaign.NATIONS.map(func(n): return "%s. %s" % [n.name, n.text]),
 				[["campaign:reforms", "Back"]])
 			hud.back_choice = "campaign:reforms"
 		"history":
@@ -981,6 +1024,9 @@ func _campaign_choice(part: PackedStringArray) -> void:
 				return
 			if campaign.lead != "":
 				_hessian_rules()
+				return
+			if Wars.id == "1757":
+				_prussian_rules()
 				return
 			if Wars.id == "1747":
 				_dutch_rules()

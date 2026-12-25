@@ -15,14 +15,16 @@ OUT = os.path.join(os.path.dirname(__file__), '..', '..', 'assets', 'art')
 UNIT = 40.0                   # metres in one unit of the renderer, so that lines stay as fine as on the figures
 CELL, FOOT = 320, 66        # battlefield: pixels, and pixels below the middle of the ground
 # Metres to a pixel. The hills need more room. sim/landmarks.gd marks the same towns as wide.
-WIDE = ['passau', 'udine', 'trieste', 'laibach', 'graz', 'salzburg', 'linz', 'krems', 'brunn', 'pressburg', 'namur', 'nijmegen', 'kassel', 'regensburg', 'lille']
+WIDE = ['passau', 'udine', 'trieste', 'laibach', 'graz', 'salzburg', 'linz', 'krems', 'brunn', 'pressburg', 'namur', 'nijmegen', 'kassel', 'regensburg', 'lille', 'prague', 'eisenach', 'glatz']
 SCALE = lambda town: 0.82 if town in WIDE else 0.6
-FINE = {'sluis': .055, 'roermond': .08, 'leuven': .08, 'frankfurt': .12, 'innsbruck': .12}     # small buildings fill the map picture too, so they need more points
+FINE = {'sluis': .055, 'roermond': .08, 'leuven': .08, 'frankfurt': .12, 'innsbruck': .12, 'olmutz': .06, 'schweidnitz': .10}     # small buildings fill the map picture too, so they need more points
 MINI = 144                    # map: pixels
 ORDER = ['ulm', 'augsburg', 'ingolstadt', 'regensburg', 'landshut', 'munich', 'passau', 'innsbruck', 'trent', 'milan', 'verona', 'udine',
          'trieste', 'laibach', 'villach', 'graz', 'salzburg', 'linz', 'budweis', 'krems', 'vienna', 'brunn', 'pressburg',
          'lille', 'bruges', 'ghent', 'antwerp', 'brussels', 'mons', 'leuven', 'namur', 'liege', 'sluis', 'middelburg', 'bergen',
-         'breda', 'rotterdam', 'denbosch', 'nijmegen', 'roermond', 'maastricht', 'aachen', 'kassel', 'frankfurt']
+         'breda', 'rotterdam', 'denbosch', 'nijmegen', 'roermond', 'maastricht', 'aachen', 'kassel', 'frankfurt',
+         'berlin', 'dresden', 'breslau', 'schweidnitz', 'prague', 'magdeburg', 'wittenberg', 'torgau', 'halle', 'leipzig', 'naumburg', 'bautzen',
+         'erfurt', 'eisenach', 'bamberg', 'pilsen', 'koniggratz', 'olmutz', 'glatz']
 COLUMNS = 8
 
 STONE, PALE, BRICK, PLASTER = 'c9b996', 'ddd2b4', 'ab6a50', 'e2d3ab'
@@ -450,6 +452,156 @@ def frankfurt(m):    # the tower ended in a low cap
     m.tower(0, 28, 15, 42, R, stages=3, clock=True); m.pins(0, 28, 42, 13, 9, R, 1.8); m.spire(0, 28, 42, 7.2, 20, R, 8, 6.4)
     for a in range(8): q = a * np.pi / 4; m.box((6.4 * np.sin(q), 53, 28 + 6.4 * np.cos(q)), (1.8, 12, 1.8), DARK)
     m.turned(0, 28, 62, [[6.8, 0], [6, 3.4], [3.6, 6], [1.6, 7], [1.6, 9], [.2, 11]], SLATE)
+
+
+# --- 1757 ---------------------------------------------------------------------
+
+def berlin(m):       # the palace, before the dome of 1850
+    m.palace(-38, 0, 22, 96, 28, 0, PLASTER, SLATE, 4, 13, 3); m.palace(38, 0, 22, 96, 28, 0, PLASTER, SLATE, 4, 13, 3)
+    for z in (-38, 38): m.palace(0, z, 60, 20, 28, 0, PLASTER, SLATE, 4, 9, 3)
+    for z in (-49, 49):
+        for x in (-20, 20):
+            m.block(x, z, 13, 4, 31, PALE)
+            for q in (-4.5, 0, 4.5): m.tube([(x + q, 9, z + (3 if z > 0 else -3)), (x + q, 27, z + (3 if z > 0 else -3))], [1.1, 1.0], PALE)
+            m.box((x, 5, z + (2.4 if z > 0 else -2.4)), (5, 9, 1), DARK)
+    m.block(50, 0, 6, 26, 32, PALE)
+    for q in (-8, 0, 8): m.box((53.4, 6, q), (1, 11, 5), DARK)
+
+def dresden(m):      # the stone bell of the Frauenkirche
+    m.block(0, 0, 40, 40, 27, STONE)
+    for s in (-1, 1):
+        m.gable(0, s * 14, 14, 13, 27, 8, STONE, STONE)
+        for q in (-1, 1): m.tower(s * 17.5, q * 17.5, 8.5, 38, STONE, stages=3); m.turned(s * 17.5, q * 17.5, 38, [[4.4, 0], [4.8, 3], [3, 7], [1.6, 9], [.2, 14]], STONE)
+    m.windows(0, 0, 40, 40, 5, 17, 3, 3.6, 3)
+    m.turned(0, 0, 27, [[19, 0], [17.6, 5], [15.0, 11], [13.4, 16], [13.0, 22], [12.4, 27], [10.4, 32], [7.4, 36], [4.8, 38]], STONE)
+    for a in range(8): q = a * np.pi / 4 + .39; m.box((13.4 * np.sin(q), 46, 13.4 * np.cos(q)), (1.8, 5, 1.8), DARK)
+    m.turned(0, 0, 65, [[4.8, 0], [4.8, 9], [5.4, 9.6], [4.2, 13], [1.4, 16], [.4, 20]], STONE)
+    for a in range(8): q = a * np.pi / 4; m.box((4.8 * np.sin(q), 69.5, 4.8 * np.cos(q)), (1.4, 6, 1.4), DARK)
+    m.cross(0, 0, 85, 5)
+
+def breslau(m):      # the caps of the 16th century, two years before the fire took them
+    m.basilica(0, -8, 32, 72, 27, 13, BRICK, TILE, 8); m.block(0, -48, 26, 12, 20, BRICK); m.gable(0, -48, 26, 12, 20, 8, TILE, BRICK)
+    for s in (-1, 1): m.tower(s * 12, 33, 12, 56, BRICK, stages=5); m.turned(s * 12, 33, 56, [[6.4, 0], [6.8, 2], [5, 6], [3, 8], [3, 13], [3.4, 14], [1.8, 17], [.2, 27]], COPPER)
+    for s in (-1, 1): m.turned(s * 11, -58, 0, [[5, 0], [5, 13], [5.4, 14], [3.6, 18], [1.2, 20], [.2, 24]], PLASTER)
+
+def schweidnitz(m):  # wood, straw and clay, in the form of a cross
+    W, B = 'e8dfc6', '4a382e'
+    m.block(0, 0, 18, 44, 14, W); m.block(0, 0, 31, 18, 14, W); m.gable(0, 0, 18, 44, 14, 8, TILE, W)
+    m.push(yaw=np.pi / 2); m.gable(0, 0, 18, 31, 14, 8, TILE, W); m.pop()
+    for w, l in ((18, 44), (31, 18)):
+        for y in (.6, 4.8, 9.2, 13.6):
+            for s in (-1, 1): m.box((s * w / 2, y, 0), (.5, .6, l), B); m.box((0, y, s * l / 2), (w, .6, .5), B)
+        for s in (-1, 1):
+            for i in range(int(l / 3) + 1): m.box((s * w / 2, 7, -l / 2 + l * i / int(l / 3)), (.5, 14, .5), B)
+            for i in range(int(w / 3) + 1): m.box((-w / 2 + w * i / int(w / 3), 7, s * l / 2), (.5, 14, .5), B)
+    for s in (-1, 1): m.block(s * 9, 17, 9, 9, 8, W); m.hip(s * 9, 17, 9, 9, 8, 4, TILE)
+    m.turned(0, 0, 20, [[2, 0], [2, 4], [2.3, 5], [1, 7], [.1, 10]], COPPER)
+    m.tower(26, 14, 7, 17, W, stages=2); m.turned(26, 14, 17, [[4, 0], [3.4, 3], [1.6, 5], [1.6, 8], [.1, 12]], SLATE)
+
+def prague(m):       # the bridge, with the castle and the unfinished cathedral on its hill behind
+    m.push(move=(0, 0, -42)); m.hill(196, 92, 34, .15, 21); m.pop()
+    m.palace(14, -38, 96, 12, 16, 33, PLASTER, TILE, 3, 17, 6); m.palace(-52, -40, 26, 14, 14, 33, PLASTER, TILE, 3, 5, 6)
+    m.hall(6, -52, 20, 34, 30, 15, STONE, SLATE, 4); m.block(6, -52, 20, 34, 34, STONE, 0)
+    m.tower(20, -46, 12, 52, STONE, 33, 4); m.turned(20, -46, 85, [[6.6, 0], [6.8, 3], [4, 8], [2.6, 10], [2.8, 14], [1, 17], [.1, 25]], COPPER)
+    n = 9
+    for i in range(n + 1):
+        x = -82 + 164 * i / n; m.block(x, 38, 7, 12, 11, STONE)
+        for s in (-1, 1): m.spire(x, 38 + s * 6.5, 0, 4.4, 8, STONE, 4); m.box((x, 17.5, 38 + s * 4.3), (1.5, 4.4, 1.5), '6d675a')
+    m.block(0, 38, 172, 9, 5, STONE, 9); m.wall([(-86, 33.8), (86, 33.8)], 1.6, 14, STONE, 1); m.wall([(-86, 42.2), (86, 42.2)], 1.6, 14, STONE, 1)
+    for i in range(n): m.box((-82 + 164 * (i + .5) / n, 4.2, 38), (11, 8.4, 8.4), '5d6a68')
+    m.tower(90, 38, 13, 34, STONE, stages=3); m.spire(90, 38, 34, 9.4, 17, SLATE, 4)
+    for a in (-1, 1):
+        for b in (-1, 1): m.spire(90 + a * 6, 38 + b * 6, 34, 1.9, 11, SLATE, 4)
+    m.tower(-90, 38, 11, 28, STONE, stages=3); m.spire(-90, 38, 28, 8, 14, SLATE, 4)
+
+def magdeburg(m):    # about 100 m, finished in 1520
+    m.basilica(0, -14, 36, 84, 32, 15, STONE, SLATE, 9); m.block(0, -26, 56, 14, 31, STONE); m.push(pivot=(0, 0, -26), yaw=np.pi / 2); m.gable(0, -26, 14, 56, 31, 12, SLATE, STONE); m.pop(); m.apse(0, -58, 13, 24, 12, STONE, SLATE)
+    m.block(0, 34, 14, 14, 50, STONE); m.gable(0, 34, 14, 14, 50, 9, SLATE, STONE); m.box((0, 24, 41.4), (6, 26, 1), DARK)
+    for s in (-1, 1):
+        m.tower(s * 13, 34, 13, 60, STONE, stages=5); m.spire(s * 13, 34, 60, 6.4, 14, STONE, 8, 5.8); m.pins(s * 13, 34, 60, 11, 11, STONE, 1.5); m.spire(s * 13, 34, 74, 6.4, 24, STONE); m.cross(s * 13, 34, 97, 3)
+
+def wittenberg(m):   # the castle church and its tower, before the fire of 1760
+    m.hall(0, -6, 19, 48, 21, 15, STONE, TILE, 6); m.apse(0, -32, 9, 21, 12, STONE)
+    m.block(-26, 14, 14, 52, 19, PLASTER); m.gable(-26, 14, 14, 52, 19, 10, TILE, PLASTER); m.windows(-26, 14, 14, 52, 4, 4, 8, 1.6, 2); m.windows(-26, 14, 14, 52, 12, 4, 8, 1.6, 2)
+    m.keep(-8, 27, 8.5, 34, 0, STONE, None); m.turned(-8, 27, 34, [[9.4, 0], [9.4, 3], [7, 7], [4, 10], [3.6, 15], [4, 16], [1.6, 20], [.2, 27]], SLATE)
+    m.keep(-26, 42, 8.5, 26, 0, STONE, TILE, 13)
+
+def torgau(m):       # Hartenfels, round a court
+    for x, z, w, l in ((-27, 0, 13, 66), (24, -8, 13, 50), (0, -30, 48, 13), (2, 27, 46, 12)):
+        m.palace(x, z, w, l, 20, 0, PLASTER, TILE, 3, 9, 11)
+    m.tower(-30, 31, 12, 38, PLASTER, stages=4); m.turned(-30, 31, 38, [[7, 0], [6.4, 4], [3.6, 7], [3.4, 11], [.2, 19]], SLATE)
+    m.keep(29, 27, 7, 32, 0, PLASTER, None); m.turned(29, 27, 32, [[7.6, 0], [7, 4], [4, 7], [3.6, 11], [.2, 19]], SLATE); m.tower(28, -30, 10, 34, PLASTER, stages=3); m.spire(28, -30, 34, 7.6, 15, SLATE, 4)
+    m.keep(-17, 0, 6, 25, 0, PALE, None); m.turned(-17, 0, 25, [[6.4, 0], [5, 4], [2, 7], [.2, 11]], SLATE)     # the open stair
+
+def halle(m):        # four towers, and the Red Tower on its own
+    m.hall(0, 0, 22, 52, 24, 17, STONE, TILE, 7)
+    for s in (-1, 1):
+        m.tower(s * 7.5, 31, 11, 46, STONE, stages=4); m.spire(s * 7.5, 31, 46, 7.6, 30, SLATE)
+        m.tower(s * 7.5, -31, 10, 42, STONE, stages=4); m.turned(s * 7.5, -31, 42, [[5.6, 0], [6, 3], [4, 7], [3, 9], [3, 14], [1, 17], [.1, 22]], COPPER)
+    m.box((0, 40, -31), (6, 1.2, 3), STONE)
+    m.tower(40, 16, 11, 46, STONE, stages=4, clock=True); m.pins(40, 16, 46, 10, 13, SLATE, 1.8); m.spire(40, 16, 46, 7, 36, SLATE)
+
+def leipzig(m):      # St. Thomas: the steep roof, and the tower of 1702
+    m.hall(0, 2, 25, 50, 19, 27, PLASTER, TILE, 7); m.hall(0, -34, 12, 24, 17, 15, PLASTER, TILE, 3)
+    m.tower(8, -20, 11, 40, PLASTER, stages=4, clock=True); m.spire(8, -20, 40, 6.2, 8, PLASTER, 8, 5.4); m.turned(8, -20, 48, [[6, 0], [5.4, 4], [3, 7], [2.4, 8], [2.4, 12], [1, 14], [.1, 20]], COPPER)
+
+def naumburg(m):     # the western towers had no spires yet
+    m.basilica(0, 0, 24, 56, 22, 12, PALE, TILE, 6); m.block(0, -20, 36, 12, 21, PALE); m.push(pivot=(0, 0, -20), yaw=np.pi / 2); m.gable(0, -20, 12, 36, 21, 9, TILE, PALE); m.pop()
+    m.apse(0, -36, 8, 20, 13, PALE); m.hall(0, 37, 12, 20, 20, 12, PALE, TILE, 3)
+    for s in (-1, 1): m.tower(s * 10, -29, 9, 38, PALE, stages=4); m.turned(s * 10, -29, 38, [[5, 0], [5.4, 2], [3.6, 6], [2.4, 8], [2.4, 12], [1, 14], [.1, 19]], COPPER)
+    m.tower(10, 29, 10, 44, PALE, stages=4); m.spire(10, 29, 44, 7.4, 8, SLATE, 4); m.tower(-10, 29, 10, 25, PALE, stages=2); m.spire(-10, 29, 25, 7.4, 6, SLATE, 4)
+
+def bautzen(m):      # the Reichenturm leans
+    m.push(roll=np.radians(-1.6)); m.keep(0, 0, 6, 36, 0, STONE, None); m.turned(0, 0, 36, [[6.6, 0], [6.6, 1.5], [5, 2], [4.8, 9], [5.4, 9.6], [4.2, 13], [2, 15], [1.8, 19], [.2, 24]], PLASTER); m.pop()
+    m.wall([(-46, 6), (-6, 2)], 9, 0, STONE, 2.6, True); m.wall([(6, 2), (46, 6)], 9, 0, STONE, 2.6, True); m.keep(-46, 6, 6, 15); m.keep(46, 6, 6, 15)
+    for x, z, w, l in ((-26, -14, 11, 15), (-10, -17, 10, 13), (12, -15, 11, 15), (28, -13, 10, 14)): m.block(x, z, w, l, 10, PLASTER); m.gable(x, z, w, l, 10, 8, TILE, PLASTER); m.windows(x, z, w, l, 3, 2.6, 3, 1.4, 2)
+
+def erfurt(m):       # the cathedral and St. Severus on one hill, with the great stair between them
+    m.hill(150, 96, 13, 0, 22); m.push(move=(-22, 12, 0)); m.hall(0, 8, 20, 34, 20, 14, STONE, SLATE, 4); m.hall(0, -26, 14, 30, 25, 15, STONE, SLATE, 5)
+    m.tower(0, -8, 12, 40, STONE, stages=3)
+    for s in (-1, 1): m.tower(s * 11, -8, 9, 38, STONE, stages=3); m.spire(s * 11, -8, 38, 6.4, 7, SLATE, 4)
+    m.spire(0, -8, 40, 8.4, 9, SLATE, 4); m.pop()
+    m.push(move=(26, 12, 0)); m.hall(0, 0, 25, 38, 17, 19, STONE, SLATE, 5)
+    for x, h in ((-8, 27), (0, 33), (8, 27)): m.tower(x, -22, 7.5, h, STONE, stages=3); m.spire(x, -22, h, 5.2, 27, SLATE)
+    m.pop()
+    for i in range(12): m.block(2, 47 - i * 1.7, 18, 1.8, 1.0 + i * 1.05, PALE)
+
+def eisenach(m):     # the Wartburg, half ruined, before its great keep of 1859
+    m.hill(170, 110, 42, .5, 23); m.palace(14, 8, 38, 13, 17, 42, STONE, SLATE, 3, 9, 8)
+    m.palace(-26, -4, 13, 30, 9, 42, 'e8dfc6', TILE, 2, 6, 8); m.palace(-8, -20, 22, 9, 8, 42, 'e8dfc6', TILE, 2, 5, 7)
+    m.block(-1, 4, 10, 10, 11, STONE, 42); m.block(-2, 3, 5, 6, 15, STONE, 42)      # the stump of the old keep
+    m.tower(40, -8, 9, 20, STONE, 42, 2); m.wall([(-38, 14), (-6, 20), (36, 18), (46, -8), (20, -26), (-20, -26), (-38, -16), (-38, 14)], 7, 39, STONE, 2.4)
+
+def bamberg(m):      # the eastern pair got its steep spires only after 1766
+    m.basilica(0, 0, 28, 64, 25, 11, PALE, SLATE, 7); m.block(0, 24, 40, 12, 24, PALE); m.push(pivot=(0, 0, 24), yaw=np.pi / 2); m.gable(0, 24, 12, 40, 24, 9, SLATE, PALE); m.pop()
+    m.apse(0, -34, 9, 21, 10, PALE, SLATE); m.apse(0, 44, 8, 22, 11, PALE, SLATE)
+    for s in (-1, 1):
+        m.tower(s * 12, 36, 10, 54, PALE, stages=6); m.spire(s * 12, 36, 54, 7.2, 27, SLATE)
+        m.tower(s * 12, -29, 10, 50, PALE, stages=5); m.spire(s * 12, -29, 50, 7.4, 13, SLATE)
+
+def pilsen(m):       # one tower of 102 m; the other was never built
+    m.hall(0, -8, 30, 52, 25, 25, STONE, TILE, 6); m.apse(0, -40, 10, 23, 14, STONE)
+    m.tower(-10, 26, 13, 58, STONE, stages=5, clock=True); m.pins(-10, 26, 58, 11, 10, SLATE, 1.5); m.spire(-10, 26, 58, 7.6, 43, SLATE); m.cross(-10, 26, 100)
+    m.block(9, 26, 14, 13, 26, STONE); m.hip(9, 26, 14, 13, 26, 6, TILE)
+
+def koniggratz(m):   # the White Tower and the church of the Holy Spirit
+    m.hall(-22, -6, 24, 48, 21, 16, BRICK, TILE, 6); m.apse(-22, -33, 9, 20, 12, BRICK)
+    for s in (-1, 1): m.tower(-22 + s * 7.5, 21, 7.5, 34, BRICK, stages=4); m.turned(-22 + s * 7.5, 21, 34, [[4, 0], [4, 3], [2.4, 5], [.1, 12]], SLATE)
+    m.tower(20, 14, 13, 50, 'ddd2b4', stages=5, clock=True); m.turned(20, 14, 50, [[7, 0], [7, 4], [4.6, 8], [3.4, 10], [3.4, 14], [1.4, 17], [.2, 22]], COPPER)
+
+def olmutz(m):       # the Holy Trinity Column, new in 1754
+    for i in range(7): m.turned(0, 0, i * .7, [[9.4 - i * .55, 0], [9.4 - i * .55, .7]], PALE)
+    m.turned(0, 0, 4.9, [[4.4, 0], [4.4, 5], [4.9, 5.4], [3.4, 6], [3.3, 11], [3.8, 11.4], [2.2, 12.2], [1.4, 20], [.9, 25]], STONE)
+    for lev, r, h in ((9.9, 4.6, 6), (10.4, 5.4, 6), (16.2, 3.4, 6)):
+        for a in range(h):
+            q = a * 2 * np.pi / h + r; x, z = r * np.sin(q), r * np.cos(q); m.box((x, lev - .5, z), (1.1, 1, 1.1), PALE); m.tube([(x, lev, z), (x, lev + 1.3, z), (x, lev + 1.8, z)], [.45, .3, .12], '8b8371'); m.ball((x, lev + 2.0, z), (.24, .28, .24), '8b8371')
+    for a in range(6): q = a * np.pi / 3; m.box((3.9 * np.sin(q), 7, 3.9 * np.cos(q)), (1.2, 2.6, 1.2), DARK)
+    m.ball((0, 26.8, 0), (1.5, 1.2, 1.0), GOLD); m.ball((0, 30.6, 0), (.8, 1.6, .8), GOLD); m.cross(0, 0, 31.6, 2.4)
+
+def glatz(m):        # the hill fortress
+    m.hill(200, 140, 34, .2, 24); r = [(66 * np.sin(a) * (1.2 if i % 2 else .82), 44 * np.cos(a) * (1.2 if i % 2 else .82)) for i, a in enumerate(np.linspace(0, 2 * np.pi, 13))]
+    m.wall(r, 11, 24, BRICK, 3.2); r = [(40 * np.sin(a) * (1.2 if i % 2 else .8), 27 * np.cos(a) * (1.2 if i % 2 else .8)) for i, a in enumerate(np.linspace(0, 2 * np.pi, 11))]
+    m.wall(r, 10, 33, STONE, 3.0); m.palace(0, 0, 40, 12, 10, 34, PLASTER, TILE, 2, 9, 6); m.keep(-14, 0, 6, 22, 34, STONE, TILE, 7)
 
 
 def model(town):

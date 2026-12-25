@@ -67,6 +67,16 @@ You are William, regent of a poor state with ten fine regiments. Open **Contract
 - Versailles pays best. If the secret comes out, London stops its subsidy.
 - When a rented regiment fights beside the allies, you may lead the battle.
 
+## Prussia, 1757
+
+You are King Frederick, with enemies on three sides. Hold Dresden until winter quarters with 40 will or more, or break the coalition's will to fight.
+
+- **Inner lines.** Between your own towns an army can march twice in a week and lose nobody.
+- **The crown** on the map shows the army that has the King. It fights better. Push the right stick up (Drill) to send him to another army, once a week.
+- **Drill** falls with every battle and comes back in quiet weeks.
+- **Accord.** When the allies lose, they quarrel, and the French stay in camp.
+- **Oblique order!** (LT and Y in battle) sends your foot in faster, without losing its order.
+
 ## Frankfurt, 1747
 
 You keep the chest of a free city. Open the **Bank** (RT, or G) and lend to London, The Hague, Vienna and Versailles.

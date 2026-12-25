@@ -67,3 +67,26 @@ These pages are in `sim/history_1747.gd`, under the same rules.
 | Den Bosch | [Siege of 1629](https://en.wikipedia.org/wiki/Siege_of_%27s-Hertogenbosch) |
 | Aachen, Frankfurt | [War of the Austrian Succession](https://en.wikipedia.org/wiki/War_of_the_Austrian_Succession) |
 | Kassel | [Hessian troops](https://warhistory.org/article/hessen-troops-in-mid-18th-century-wars?amp=0) |
+
+## The war of 1757
+
+These pages are in `sim/history_1757.gd`, under the same rules.
+
+| Words | Source |
+|---|---|
+| Frederick before Leuthen, printed in 1802 | [German History in Documents](https://germanhistorydocs.org/en/the-holy-roman-empire-1648-1815/frederick-ii-quot-the-great-quot-on-the-eve-of-the-battle-of-leuthen-november-28-and-december-3-1757) |
+| Napoleon on Leuthen | [Battle of Leuthen](https://en.wikipedia.org/wiki/Battle_of_Leuthen) |
+| Frederick to Finckenstein, 1759 | [Battle of Kunersdorf](https://en.wikipedia.org/wiki/Battle_of_Kunersdorf) |
+| Frederick to Wilhelmine; Seydlitz at Rossbach | [Warfare History Network](https://warfarehistorynetwork.com/article/frederick-the-great-the-battle-of-rossbach/) |
+| Schwerin at Prague; Frederick on Prague | [Carlyle, book 18](https://gutenberg.org/cache/epub/2118/pg2118-images.html) |
+| "These are no longer the same old Austrians" | [Battle of Lobositz](https://en.wikipedia.org/wiki/Battle_of_Lobositz) |
+
+| Pages | Source |
+|---|---|
+| Most pages on 1756 and 1757 | [Third Silesian War](https://en.wikipedia.org/wiki/Third_Silesian_War) and the battles in `prussia.md` |
+| Halle, Leipzig, Naumburg, Magdeburg | [Battle of Rossbach](https://en.wikipedia.org/wiki/Battle_of_Rossbach) |
+| Glogau, Neisse, Glatz, Olmütz in 1741 | [First Silesian War](https://en.wikipedia.org/wiki/First_Silesian_War) |
+| Olmütz in 1758 | [Siege of Olomouc](https://en.wikipedia.org/wiki/Siege_of_Olomouc) |
+| Liegnitz, Torgau | [Liegnitz](https://en.wikipedia.org/wiki/Battle_of_Liegnitz_(1760)), [Torgau](https://en.wikipedia.org/wiki/Battle_of_Torgau) |
+
+From general knowledge, not checked: the pages for Hof, Eger, Pilsen and Bamberg, Schwerin's age, that Schweidnitz held the stores for Silesia, that most Prussian foot at Rossbach never fired, and that Soubise and Hildburghausen did not get along.

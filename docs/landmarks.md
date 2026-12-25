@@ -62,5 +62,26 @@ Read in December 2026. Heights and dates in the game come from these pages.
 | Aachen | [Aachen Cathedral](https://en.wikipedia.org/wiki/Aachen_Cathedral) |
 | Kassel | [Hercules monument](https://en.wikipedia.org/wiki/Hercules_monument_(Kassel)) |
 | Frankfurt | [Frankfurt Cathedral](https://en.wikipedia.org/wiki/Frankfurt_Cathedral) |
+| Berlin | [Berlin Palace](https://berliner-schloss.de/en/palace-history/short-architectural-history) |
+| Dresden | [Frauenkirche](https://en.wikipedia.org/wiki/Frauenkirche,_Dresden) |
+| Breslau | [Cathedral of St. John the Baptist](https://medievalheritage.eu/en/main-page/heritage/poland/wroclaw-st-john-the-baptist-cathedral/) |
+| Schweidnitz | [Church of Peace](https://en.wikipedia.org/wiki/Holy_Trinity_Church_of_Peace_in_%C5%9Awidnica) |
+| Prague | [Charles Bridge](https://en.wikipedia.org/wiki/Charles_Bridge) |
+| Magdeburg | [Cathedral](https://en.wikipedia.org/wiki/Magdeburg_Cathedral) |
+| Wittenberg | [All Saints' Church](https://en.wikipedia.org/wiki/All_Saints%27_Church,_Wittenberg) |
+| Torgau | [Torgau](https://en.wikipedia.org/wiki/Torgau) |
+| Halle | [Market Church](https://en.wikipedia.org/wiki/Marktkirche_Unser_Lieben_Frauen) |
+| Leipzig | [St. Thomas Church](https://en.wikipedia.org/wiki/St._Thomas_Church,_Leipzig) |
+| Naumburg | [Cathedral](https://en.wikipedia.org/wiki/Naumburg_Cathedral) |
+| Bautzen | [Bautzen](https://en.wikipedia.org/wiki/Bautzen) |
+| Erfurt | [Cathedral](https://en.wikipedia.org/wiki/Erfurt_Cathedral) |
+| Eisenach | [Wartburg](https://en.wikipedia.org/wiki/Wartburg) |
+| Bamberg | [Cathedral](https://en.wikipedia.org/wiki/Bamberg_Cathedral) |
+| Pilsen | [St. Bartholomew](https://en.wikipedia.org/wiki/Cathedral_of_St._Bartholomew_(Plze%C5%88)) |
+| Königgrätz | [Hradec Králové](https://en.wikipedia.org/wiki/Hradec_Kr%C3%A1lov%C3%A9) |
+| Olmütz | [Holy Trinity Column](https://en.wikipedia.org/wiki/Holy_Trinity_Column_in_Olomouc) |
+| Glatz | [Fortress](https://en.wikipedia.org/wiki/K%C5%82odzko_Fortress) |
+
+Not checked for 1757: the exact shape of most towers and caps, above all at Breslau, Wittenberg, Torgau, Halle and Naumburg, the spires at Erfurt, and that the cathedral of Prague was unfinished (general knowledge). Thirteen towns of 1757 have no landmark yet.
 
 Not checked against a source: the cornerwise towers of Ingolstadt, the free-standing tower at Villach, the red tower of St. John's at Maastricht, and the shape of the Frankfurt tower before 1867.

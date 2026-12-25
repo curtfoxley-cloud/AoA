@@ -4,12 +4,17 @@ extends RefCounted
 ##
 ## France     Élan, 0 to 5. Victories and captured towns raise it. Every week without one lowers it. At 0 Paris loses heart.
 ## Austria    Order, 0 to 5. It grows in quiet weeks. Defeats and forced marches break it.
+## Prussia    Drill, 0 to 5. It starts high. Battles use it up, and quiet weeks bring some of it back.
+## Coalition  Accord, 0 to 5. Prussian victories break it. At 0 only the Austrians march.
 ## Republic   The balance between the regents and the House of Orange, -5 to 5. The regents bring money. Orange brings soldiers.
 ##
 ## Each state also marches, holds and falls back in its own way:
 ##   France   A victorious attacker may march on in the same week. An army can live off the land for LIVES weeks.
 ##   Austria  A corps that stays in a town digs in, up to DUG_TOP. It falls back without loss, and a broken corps returns a week sooner.
 ##   Republic It can flood its own land. No enemy marches into a flooded town for FLOOD weeks. The town pays no more taxes.
+##
+##   Prussia  A forced march between its own towns is free. The King rides with one army and can change to another.
+##            The Austrians of 1757 dig in as those of 1809 do.
 ##
 ## The player spends the gauge on acts. The computer plays by the same gauge, so a French enemy feels French.
 ## Campaign holds the state in "temper" (one gauge for each side), "acted" and "flooded". docs/character.md has the sources.
@@ -64,7 +69,32 @@ const LIST := {
 			"orange": {"name": "Speak for the Prince", "tilt": 1.5, "gold": 20, "text": "The balance moves toward Orange. The parade costs 20,000 guilders."},
 			"regents": {"name": "Dine with the regents", "tilt": -1.5, "will": 3, "text": "The balance moves toward the regents, and they leave 25,000 guilders under a plate. The crowd sees your coach. The Republic loses 3 will."},
 			"sluices": {"name": "Open the sluices", "gold": 10, "will": 2, "text": "Flood one of your towns. No enemy can march in for four weeks. It costs 10,000 guilders and 2 will."}}},
+	"prussia": {"name": "Prussia", "gauge": "Drill", "start": 4.5,
+		"line": "An army with a state. It is perfect in April. Every battle uses some of it up.",
+		"now": [[4.0, "The line turns like a door on its hinge."], [2.5, "The old sergeants still carry the young ones."], [1.0, "There are gaps where the old sergeants stood."], [-1.0, "Farm boys in dead men's coats."]],
+		"moves": "It starts high. A battle won takes a half, and a battle lost takes 1.25. A week without a battle gives back a third. Each point above 2 makes the foot load 2.5% faster and turn 1.5% faster.",
+		"traits": [
+			["Inner lines", "You stand in the middle. A second march in one week from one of your towns to another costs no men and tires nobody.", true],
+			["The King is there", "One army has the King. It fights better. If it wins you gain 2 will. If it loses you lose 4 more.", true],
+			["Iron ramrods", "Prussian foot loads 12% faster than French foot, and closes its ranks 12% sooner.", true],
+			["Pressed men", "Half of them never asked to come. Forced marches cost half again as many men, and a retreat costs 5 in 100.", false],
+			["No eyes in the woods", "Croats own the hedges. Prussian free battalions are few, raw and unloved.", false]],
+		"acts": {
+			"ride": {"name": "The King rides over", "rest": 1, "text": "King Frederick joins another army tonight, with two servants and a flute. He can ride once a week."},
+			"saxony": {"name": "Squeeze Saxony", "tilt": -0.5, "will": 3, "text": "Each army gets 200 pressed Saxons. You need Dresden or Leipzig. Drill falls by a half, and Prussia loses 3 will."},
+			"watch": {"name": "Drill with a watch", "tilt": 1.0, "will": 4, "text": "Five shots a minute, or no supper. Drill rises by 1. Prussia loses 4 will."}}},
+	"concert": {"name": "The coalition", "gauge": "Accord", "start": 1.5,
+		"line": "Four courts, one enemy and no plan.",
+		"now": [[4.0, "The envoys toast each other. Prussia loses 1 will each week."], [2.0, "They have agreed on a date."], [0.01, "Every court waits for another court to go first."], [-1.0, "They have quarreled. The French and the Empire stay in camp."]],
+		"moves": "", "traits": [], "acts": {}},
 }
+## King Frederick rides with one army at a time.
+const KING := {"nerve": 0.94, "order": 1.08, "form": 0.95}
+const KING_POWER := 1.05
+const KING_WON := 2.0
+const KING_LOST := 4.0
+const DESERT := 1.5           # men a Prussian army loses on a forced march, against any other
+
 const REST := 2               # weeks between two acts of the same kind
 
 ## The word of command that each state has in battle. "side" of a battle uses that of its largest contingent of foot.
@@ -74,6 +104,10 @@ const CRIES := {
 		"arms": [0, 1], "boons": {"march": 1.20, "steel": 1.25, "nerve": 0.80}, "tire": 0.14, "after": {}},
 	"au": {"name": "Stand like a wall!", "seconds": 60.0, "text": "Losses shake foot and guns much less. Nobody moves fast.",
 		"arms": [0, 1, 4], "boons": {"nerve": 0.60, "march": 0.60, "mass": 1.25}, "tire": 0.0, "after": {}},
+	"pr": {"name": "Oblique order!", "seconds": 45.0, "text": "The foot goes in at a slant, faster, without losing its order. It hits harder and shoots less.",
+		"arms": [0, 1], "boons": {"march": 1.18, "form": 0.70, "steel": 1.18, "order": 1.30, "aim": 0.90}, "tire": 0.08, "after": {}},
+	"re": {"name": "For Emperor and Empire!", "seconds": 35.0, "text": "Losses shake the foot a little less. Some of them know the words.",
+		"arms": [0, 1], "boons": {"nerve": 0.85}, "tire": 0.0, "after": {}},
 	"fo": {"name": "À la baïonnette!", "seconds": 35.0, "text": "The foot stops shooting well and hits very hard.",
 		"arms": [0, 1], "boons": {"steel": 1.35, "march": 1.12, "aim": 0.75, "nerve": 0.85}, "tire": 0.12, "after": {}},
 	"nl": {"name": "By platoons, fire!", "seconds": 35.0, "text": "A rolling fire along the whole line. Then the muskets are hot and slow.",
@@ -103,9 +137,9 @@ static func begin(c: Campaign) -> void:
 	c.temper = [of(c, 0).get("start", 0.0), of(c, 1).get("start", 0.0)]
 
 
-## The state a side is, for the gauge. Versailles in 1747 has none.
+## The state a side is, for the gauge. Wars names it. Versailles in 1747 has none.
 static func id_of(side: int) -> String:
-	return ["france", "austria"][side] if Wars.id == "1809" else ["", "republic"][side]
+	return Wars.now.temper[side]
 
 
 static func of(_c: Campaign, side: int) -> Dictionary:
@@ -148,6 +182,8 @@ static func boons(c: Campaign, side: int) -> Dictionary:
 			return {"nerve": 1.0 - 0.02 * (x - 1.0)}
 		"republic":
 			return {"nerve": 1.0 - 0.01 * x}
+		"prussia":
+			return {"load": 1.0 + 0.025 * (x - 2.0), "form": 1.0 - 0.015 * (x - 2.0)}
 	return {}
 
 
@@ -161,6 +197,8 @@ static func power(c: Campaign, side: int) -> float:
 			return 1.0 + 0.010 * (x - 1.0)
 		"republic":
 			return 1.0 + 0.005 * x
+		"prussia":
+			return 1.0 + 0.012 * (x - 2.0)
 	return 1.0
 
 
@@ -197,6 +235,19 @@ static func week(c: Campaign) -> void:
 		for a: CampaignArmy in c.own_armies(au):
 			if a.at != "" and a.steps == 0:
 				a.dug = mini(DUG_TOP, a.dug + 1)
+	var pr := has(c, "prussia")
+	if pr >= 0:
+		if not c.stirred:
+			tilt(c, pr, 0.35)
+		for a: CampaignArmy in c.own_armies(1 - pr):
+			if a.state == "ao" and a.at != "" and a.steps == 0:
+				a.dug = mini(DUG_TOP, a.dug + 1)
+	var four := has(c, "concert")
+	if four >= 0:
+		if not c.hurried:
+			tilt(c, four, 0.25)
+		if level(c, four) >= 4.0:
+			c.shift_will(1 - four, -1.0)
 	c.stirred = false
 	c.hurried = false
 	c.night = false
@@ -218,6 +269,16 @@ static func after_battle(c: Campaign, win: CampaignArmy, lose: CampaignArmy, sto
 	if lose.side == au:
 		tilt(c, au, -1.0)
 		c.hurried = true
+	var pr := has(c, "prussia")
+	if pr >= 0:
+		c.stirred = true
+		tilt(c, pr, -0.5 if win.side == pr else -1.25)
+		tilt(c, 1 - pr, -1.0 if win.side == pr else 1.0)
+		c.hurried = win.side == pr
+		if with_king(c, win):
+			c.shift_will(pr, KING_WON)
+		elif with_king(c, lose):
+			c.shift_will(pr, -KING_LOST)
 	win.dug = 0 if not stood else win.dug
 	lose.dug = 0
 
@@ -234,6 +295,31 @@ static func forced(c: Campaign, side: int) -> void:
 		c.hurried = true
 
 
+## True if King Frederick rides with this army.
+static func with_king(c: Campaign, a: CampaignArmy) -> bool:
+	return c.king >= 0 and c.king < c.armies.size() and c.armies[c.king] == a
+
+
+## True if a forced march runs from one Prussian town to another. The roads are known, and bread waits at the end.
+static func inner(c: Campaign, a: CampaignArmy, to: String) -> bool:
+	return has(c, "prussia") == a.side and c.owner[a.at] == a.side and c.owner[to] == a.side
+
+
+## True if an ally of Austria stays where it is, because the four courts have quarreled.
+static func sulks(c: Campaign, a: CampaignArmy) -> bool:
+	return has(c, "concert") == a.side and a.state != "ao" and level(c, a.side) <= 0.0
+
+
+## How much the computer fears a lost battle. Four courts that agree push their generals forward.
+static func caution(c: Campaign, side: int) -> float:
+	return 0.55 if has(c, "concert") == side and level(c, side) >= 2.0 else 1.0
+
+
+## Armies the King could ride to now.
+static func rides(c: Campaign) -> Array:
+	return range(c.armies.size()).filter(func(i): return c.armies[i].side == has(c, "prussia") and c.armies[i].at != "" and i != c.king)
+
+
 ## True if an army may march on after it has won an attack.
 static func pursues(c: Campaign, a: CampaignArmy) -> bool:
 	return has(c, "france") == a.side and a.court == "" and a.tired == 0
@@ -247,6 +333,9 @@ static func share(c: Campaign) -> void:
 		for a: CampaignArmy in c.own_armies(side):
 			a.spirit = boons(c, side)
 			a.heart = power(c, side)
+			if with_king(c, a):
+				a.spirit = Leaders.join(a.spirit, KING)
+				a.heart *= KING_POWER
 
 
 # --- Acts -------------------------------------------------------------------
@@ -256,8 +345,8 @@ static func block(c: Campaign, side: int, act: String) -> String:
 	var a: Dictionary = of(c, side).acts[act]
 	if c.temper.is_empty() or c.result() >= 0:
 		return "Not now"
-	if c.week - c.acted.get(act, -9) < REST:
-		return "Again on %s" % c.date(c.acted[act] + REST).trim_suffix(" %d" % Wars.now.year)
+	if c.week - c.acted.get(act, -9) < a.get("rest", REST):
+		return "Again on %s" % c.date(c.acted[act] + a.get("rest", REST)).trim_suffix(" %d" % Wars.now.year)
 	if a.has("cost") and level(c, side) < a.cost:
 		return "Too little %s" % of(c, side).gauge.to_lower()
 	if a.has("gold") and c.purse.get("gold", 0) < a.gold:
@@ -266,6 +355,12 @@ static func block(c: Campaign, side: int, act: String) -> String:
 		return "Too little will"
 	if act == "sluices" and wet(c).is_empty():
 		return "No town left to flood"
+	if act == "ride" and rides(c).is_empty():
+		return "No other army"
+	if act == "saxony" and c.owner.dresden != side and c.owner.leipzig != side:
+		return "You hold no part of Saxony"
+	if act == "watch" and level(c, side) >= TOP:
+		return "They are perfect already"
 	if act == "council" and c.decree[side].is_empty() and c.will[side] > 95.0:
 		return "Nothing to discuss"
 	return ""
@@ -277,7 +372,7 @@ static func wet(c: Campaign) -> Array:
 
 
 static func act(c: Campaign, side: int, what: String, town := "") -> bool:
-	if block(c, side, what) != "" or (what == "sluices" and not town in wet(c)):
+	if block(c, side, what) != "" or (what == "sluices" and not town in wet(c)) or (what == "ride" and not int(town) in rides(c)):
 		return false
 	var a: Dictionary = of(c, side).acts[what]
 	c.acted[what] = c.week
@@ -294,6 +389,15 @@ static func act(c: Campaign, side: int, what: String, town := "") -> bool:
 			for x: CampaignArmy in c.own_armies(side):
 				x.unplan()
 				x.recruits += 250 if what == "class" else 220
+				x.share_out()
+		"ride":
+			c.king = int(town)
+			share(c)
+			c._tell("The King has joined %s." % c.armies[c.king].named(), c.armies[c.king].at)
+		"saxony":
+			for x: CampaignArmy in c.own_armies(side):
+				x.unplan()
+				x.recruits += 200
 				x.share_out()
 		"redoubts":
 			for x: CampaignArmy in c.own_armies(side):

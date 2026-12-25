@@ -4,6 +4,7 @@ extends SceneTree
 ## "plain": the player's side never reforms, takes no orders and does not talk to the courts. "austria": the player is Austria.
 ## "hessian": the player rents out regiments. "home" never rents one, "greedy" takes the best price, Versailles too.
 ## "bank": the player is the banker of Frankfurt. "idle" and "ally": see _bank().
+## "prussia": the war of 1757.
 ## "dutch": the war of 1747. "poor": the Dutch reform, but never hire, borrow or buy recruits. "plain" leaves out both.
 
 ## What a careful Austrian player would say to the courts.
@@ -113,6 +114,19 @@ func _state(c: Campaign, me: int) -> void:
 				Temper.act(c, me, "landwehr")
 			elif c.will[me] < 80.0:
 				Temper.act(c, me, "council")
+		"prussia":
+			if c.will[me] > 60.0 and Temper.level(c, me) < 2.5:
+				Temper.act(c, me, "watch")
+			elif c.will[me] > 50.0 and c.own_armies(me).any(func(a): return a.strength() < 0.7):
+				Temper.act(c, me, "saxony")
+			# The King goes where the French are, or where an enemy is close.
+			var best := c.king
+			var near := func(i: int) -> int: return c.side_armies(0).reduce(func(n, a): return mini(n, Campaign.distance(c.armies[i].at, a.at) if a.at != "" else 99), 99)
+			for i in Temper.rides(c):
+				if near.call(i) == 1 and (c.armies[c.king].at == "" or near.call(c.king) > 1):
+					best = i
+			if best != c.king:
+				Temper.act(c, me, "ride", str(best))
 		"republic":
 			if c.purse.gold > 90 and Temper.level(c, me) < 2.0:
 				Temper.act(c, me, "orange")
@@ -129,13 +143,14 @@ func _init() -> void:
 	var log := "log" in arg
 	var plain := "plain" in arg
 	var dutch := "dutch" in arg
+	var prussia := "prussia" in arg
 	var kassel := "hessian" in arg
 	var bank := "bank" in arg
-	var me := int(bank or "austria" in arg or dutch or kassel)
+	var me := int(bank or "austria" in arg or dutch or kassel or prussia)
 	var won := [0, 0]
 	var good := 0
 	for s in range(int(arg[0]), int(arg[0]) + int(arg[1])):
-		var c := Campaign.begin_frankfurt(s) if bank else Campaign.begin_kassel(s) if kassel else Campaign.begin_1747(s) if dutch else Campaign.begin(["saint_hilaire", "friant", "broussier", "new_man"][s % 4] if me == 0 else Leaders.CHIEFS.keys()[s % 3], s, true, me)
+		var c := Campaign.begin_frankfurt(s) if bank else Campaign.begin_kassel(s) if kassel else Campaign.begin_1757(s) if prussia else Campaign.begin_1747(s) if dutch else Campaign.begin(["saint_hilaire", "friant", "broussier", "new_man"][s % 4] if me == 0 else Leaders.CHIEFS.keys()[s % 3], s, true, me)
 		var fights := [0, 0]
 		var events := 0
 		var guard := 0
@@ -188,6 +203,8 @@ func _init() -> void:
 						pass
 					elif dutch:
 						_spend(c)
+					elif prussia:
+						pass
 					elif me == 0:
 						Courts.paris(c)
 					else:

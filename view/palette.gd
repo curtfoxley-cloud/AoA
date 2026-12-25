@@ -14,7 +14,10 @@ const WARN := Color("a8661a")
 const BAD := Color("8f2c22")
 
 
+## Blue is the color of side 0, and gold of side 1. In the war of 1757 Prussia is side 1 and wears the blue.
 static func side(s: int) -> Color:
+	if s < 2 and Wars.now.get("swap", false):
+		s = 1 - s
 	return [FRANCE, AUSTRIA, NEUTRAL][s]
 
 

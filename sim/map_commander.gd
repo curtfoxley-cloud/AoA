@@ -39,7 +39,7 @@ static func _worth(c: Campaign, a: CampaignArmy, t: String) -> float:
 		win = c.odds(a, enemy, t, a.at)
 		# A beaten enemy with no way out loses half its men.
 		var trapped := Campaign.neighbors(t).all(func(n): return n == a.at or c.owner[n] != foe or c.army_at(n) != null)
-		w += win * (14.0 + (12.0 if trapped else 0.0)) - (1.0 - win) * LOSS
+		w += win * (14.0 + (12.0 if trapped else 0.0)) - (1.0 - win) * LOSS * Temper.caution(c, a.side)
 	if c.owner[t] == foe:
 		w += win * (4.0 + Campaign.TOWNS[t].worth * 0.9)
 	# Supply. A town just taken counts as reached if wagons get to the town before it.

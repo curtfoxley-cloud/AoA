@@ -206,9 +206,10 @@ func _republic() -> void:
 	await wait(5)
 	await tap(JOY_BUTTON_DPAD_DOWN)
 	await tap(JOY_BUTTON_DPAD_DOWN)
+	await tap(JOY_BUTTON_DPAD_DOWN)
 	await tap(JOY_BUTTON_A)
 	var c: Campaign = m.campaign
-	ok(c != null and Wars.id == "1747" and c.player == 1, "the third choice is the Dutch Republic")
+	ok(c != null and Wars.id == "1747" and c.player == 1, "the fourth choice is the Dutch Republic")
 	await tap(JOY_BUTTON_A)
 	ok(m.map.visible and not m.hud.menu_open(), "A leads to the map")
 	await axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
@@ -246,17 +247,49 @@ func _republic() -> void:
 	SaveGame.clear(SaveGame.CAMPAIGN_PATH)
 
 
+## King Frederick, with the pad alone.
+func _prussia() -> void:
+	SaveGame.clear(SaveGame.CAMPAIGN_PATH)
+	m._title()
+	m._menu_choice("campaign:new")
+	await wait(5)
+	await tap(JOY_BUTTON_DPAD_DOWN)
+	await tap(JOY_BUTTON_DPAD_DOWN)
+	await tap(JOY_BUTTON_A)
+	var c: Campaign = m.campaign
+	ok(c != null and Wars.id == "1757" and c.player == 1, "the third choice is Prussia")
+	await tap(JOY_BUTTON_A)
+	c.event = {}
+	ok(m.map.visible and not m.hud.menu_open() and m.map.army() == c.armies[c.king], "A leads to the map, with the King's army picked")
+	var was: int = c.king
+	await axis(JOY_AXIS_RIGHT_Y, -1.0)
+	await axis(JOY_AXIS_RIGHT_Y, 0.0)
+	await wait(5)
+	ok(m.hud.menu_open(), "the right stick up opens Drill")
+	await tap(JOY_BUTTON_A)
+	await wait(5)
+	await tap(JOY_BUTTON_A)
+	await wait(5)
+	ok(c.king != was and not m.hud.menu_open(), "two presses send the King to another army")
+	m._title()
+	m._menu_choice("campaign:continue")
+	await wait(5)
+	ok(Wars.id == "1757" and m.campaign.king == c.king, "the save knows where he is")
+	m._title()
+	SaveGame.clear(SaveGame.CAMPAIGN_PATH)
+
+
 ## The regent of Hesse-Kassel, with the pad alone.
 func _hesse() -> void:
 	SaveGame.clear(SaveGame.CAMPAIGN_PATH)
 	m._title()
 	m._menu_choice("campaign:new")
 	await wait(5)
-	for i in 3:
+	for i in 4:
 		await tap(JOY_BUTTON_DPAD_DOWN)
 	await tap(JOY_BUTTON_A)
 	var c: Campaign = m.campaign
-	ok(c != null and c.lead == "hk", "the fourth choice is Hesse-Kassel")
+	ok(c != null and c.lead == "hk", "the fifth choice is Hesse-Kassel")
 	await tap(JOY_BUTTON_A)
 	ok(m.map.visible and m.map.army() == Landgrave.corps(c), "A leads to the map, and the corps is picked")
 	await axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
@@ -292,11 +325,11 @@ func _frankfurt() -> void:
 	m._title()
 	m._menu_choice("campaign:new")
 	await wait(5)
-	for i in 4:
+	for i in 5:
 		await tap(JOY_BUTTON_DPAD_DOWN)
 	await tap(JOY_BUTTON_A)
 	var c: Campaign = m.campaign
-	ok(c != null and c.lead == "ff", "the fifth choice is Frankfurt")
+	ok(c != null and c.lead == "ff", "the sixth choice is Frankfurt")
 	await tap(JOY_BUTTON_A)
 	ok(m.map.visible and m.map.army() == Banker.corps(c), "A leads to the map, and the corps is picked")
 	await axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
@@ -784,6 +817,7 @@ func _go() -> void:
 	await _war()
 	await _map()
 	await _austria()
+	await _prussia()
 	await _republic()
 	await _hesse()
 	await _frankfurt()

@@ -1,5 +1,5 @@
 """Draws the campaign maps: relief in hachures, rivers and coast, like engraved maps of the time.
-python3 map.py [1809] [1747]
+python3 map.py [1809 | 1747 | 1757]
 
 Data (not in the repository, fetch it into ~/geo):
   Natural Earth 10 m coastline, land, lakes, rivers. Public domain.
@@ -33,7 +33,7 @@ def px(lon, lat):
 
 # --- Heights -----------------------------------------------------------------
 def heights():
-    X0, Y0, NX, NY = 64, 42, 10, 6
+    X0, Y0, NX, NY = 64, 41, 10, 7
     big = np.zeros((NY * 256, NX * 256), np.float32)
     for x in range(NX):
         for y in range(NY):
@@ -130,7 +130,7 @@ def main():
         p = [(a * S, b * S) for a, b in (px(*q[:2]) for q in l)]
         if any(-50 < a < W*S+50 and -50 < b < H*S+50 for a, b in p):
             d.line(p, fill=(40, 36, 32, 255), width=round(1.6 * S), joint='curve')
-    big = re.compile('Danube|Donau|Rhine|Rhein|^Po$|Drava|Drau|Sava|Inn$|Elbe|Vltava|Adige|Meuse|Maas|Schelde|Escaut|Waal|Lek', re.I)
+    big = re.compile('Danube|Donau|Rhine|Rhein|^Po$|Drava|Drau|Sava|Inn$|Elbe|Vltava|Adige|Meuse|Maas|Schelde|Escaut|Waal|Lek|Labe|Oder|Odra|Saale', re.I)
     for name in ('ne_10m_rivers_europe.json', 'ne_10m_rivers_lake_centerlines.json'):
         for pr, l in lines(name):
             p = [(a * S, b * S) for a, b in (px(*q[:2]) for q in l)]

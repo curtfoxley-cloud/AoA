@@ -843,7 +843,7 @@ func _draw_marks() -> void:
 			continue
 		var box := Rect2(p - Vector2(26, 40), Vector2(52, 34))
 		var hot: bool = r.id in main.selected or r == main.hovered
-		var ink := Color.WHITE if r.side == 0 else Palette.INK
+		var ink := Color.WHITE if Palette.side(r.side) == Palette.FRANCE else Palette.INK
 		var bg := Palette.side(r.side)
 		if r.state == Regiment.State.ROUTING:
 			bg = Color("e9e6dd")
@@ -950,7 +950,11 @@ func _draw_detail() -> void:
 	draw_rect(Rect2(x, 66, w, tall), Color(Palette.PAPER, 0.94))
 	draw_rect(Rect2(x, 66, 5, tall), Palette.side(r.side))
 	if r.colonel != "":
-		_text(Vector2(x + 16, 219), "Col. %s. %s" % [r.colonel, ["%s." % r.character, "Wounded.", "Killed."][r.fate]], 18, Palette.INK_SOFT if r.fate == 0 else Palette.BAD, w - 24)
+		var who := "Col. %s. %s" % [r.colonel, ["%s." % r.character, "Wounded.", "Killed."][r.fate]]
+		var px := 18
+		while px > 13 and font.get_string_size(who, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > w - 26:
+			px -= 1
+		_text(Vector2(x + 16, 219), who, px, Palette.INK_SOFT if r.fate == 0 else Palette.BAD, w - 24)
 	_text(Vector2(x + 16, 92), r.name, 24, Palette.INK, w - 24, HORIZONTAL_ALIGNMENT_LEFT, title_font)
 	var xp := CampRow.grade(r.experience)
 	var tired := "Fresh" if r.fatigue < 0.25 else ("Winded" if r.fatigue < 0.6 else "Exhausted")

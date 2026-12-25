@@ -18,9 +18,10 @@ extends RefCounted
 ## docs/orders.md says what each one rests on.
 
 const ROADS := {"1809": [["The road to Vienna", "The war in Italy", "The army"], ["The war in Germany", "Italy and the Tyrol", "The army"]],
-	"1747": [[], ["The rivers", "The purse", "The House of Orange"]]}
+	"1747": [[], ["The rivers", "The purse", "The House of Orange"]],
+	"1757": [[], ["Bohemia", "The ring of enemies", "The army"]]}
 ## Who gives the orders: {title, by}.
-const DESK := {"1809": {"title": "Orders from the Emperor", "by": "the Emperor"}, "1747": {"title": "Instructions from The Hague", "by": "The Hague"}}
+const DESK := {"1809": {"title": "Orders from the Emperor", "by": "the Emperor"}, "1747": {"title": "Instructions from The Hague", "by": "The Hague"}, "1757": {"title": "The King's plans", "by": "the King"}}
 const REFUSE := 4.0           # will lost by refusing
 const KEPT := [2.0, 7.0]      # will gained by a promise kept: the Emperor's date, or sooner
 const BROKEN := [3.0, 8.0]
@@ -174,6 +175,53 @@ const LIST := {
 	"nl_guards": {"war": "1747", "side": 1, "road": 2, "name": "The Blue Guards", "weeks": 6, "goal": {"honors": 5}, "ask": "Your regiments hold five battle honors between them.",
 		"text": "Once the Dutch Guards walked through any army in Europe. Show me a regiment that still could.",
 		"reward": {"name": "Blue coats", "text": "Your most honored regiment joins the Guards. It hits 10% harder, and losses shake it 12% less.", "fx": {"guard": true}}},
+
+	# --- Prussia, 1757. The words of the King are invented. ---
+	"pr_passes": {"war": "1757", "side": 1, "road": 0, "name": "Four roads over the hills", "weeks": 4, "goal": {"towns": ["leitmeritz", "reichenberg"]}, "ask": "Hold Leitmeritz and Reichenberg.",
+		"text": "They think that I shall sit in Saxony and be surrounded. I shall come over the hills by four roads at once, before they have found their tents.",
+		"reward": {"name": "Königsegg's flour", "text": "The Austrian magazines feed your marches. Forced marches cost half as many men.",
+			"state": {"straggle": 0.5}}},
+	"pr_prague": {"war": "1757", "side": 1, "road": 0, "name": "Prague before June", "weeks": 5, "goal": {"towns": ["prague"]}, "ask": "Take Prague.",
+		"text": "Break them under the walls, and Bohemia is ours by summer. I do not like sieges. They are dull, and one eats badly.",
+		"reward": {"name": "The arsenal of Prague", "text": "Good Bohemian barrels and dry powder. Your batteries fire 10% faster.",
+			"who": -1, "arms": [4], "boons": {"load": 1.10}, "power": 1.06}},
+	"pr_kolin": {"war": "1757", "side": 1, "road": 0, "name": "The old fox on the hill", "weeks": 5, "goal": {"towns": ["kolin"]}, "ask": "Take Kolin.",
+		"text": "Daun sits on a hill beside the Vienna road. He has been sitting there for a week. Someone must ask him to leave.",
+		"reward": {"name": "The road to Vienna", "text": "Vienna packs its silver. The coalition loses 8 will.",
+			"fx": {"foe_will": -8}}},
+	"pr_daun": {"war": "1757", "side": 1, "road": 0, "name": "One more hill", "weeks": 6, "goal": {"towns": ["koniggratz"]}, "ask": "Take Königgrätz.",
+		"text": "There is always one more hill, and Daun is always on it. Take this one, and there are no more before Moravia.",
+		"reward": {"name": "Quarters in Bohemia", "text": "The enemy will pay for the winter. Regiments tire 10% more slowly, and Prussia gains 6 will.",
+			"who": -1, "arms": [0, 1, 2, 3, 4], "boons": {"wind": 0.90}, "power": 1.03, "fx": {"will": 6}}},
+
+	"pr_silesia": {"war": "1757", "side": 1, "road": 1, "name": "My Silesia", "weeks": 8, "goal": {"hold": ["schweidnitz", "breslau"], "until": 8}, "ask": "Hold Schweidnitz and Breslau until the eighth week.",
+		"text": "I took Silesia because I was young and had an army and wished to see my name in the papers. Now I must keep it. That is the harder half.",
+		"reward": {"name": "Silesian cloth", "text": "New coats and dry boots. Every regiment marches 3% faster.",
+			"who": -1, "arms": [0, 1, 2, 3, 4], "boons": {"march": 1.03}, "power": 1.01}},
+	"pr_erfurt": {"war": "1757", "side": 1, "road": 1, "name": "The western door", "weeks": 8, "goal": {"towns": ["erfurt"]}, "ask": "Take Erfurt.",
+		"text": "The French will come by Erfurt, with their cooks and their hairdressers. Shut that door before the hairdressers get in.",
+		"reward": {"name": "Seydlitz gets the horse", "text": "The youngest major general commands all the cavalry. Your horse hits 8% harder.",
+			"who": -1, "arms": [2, 3], "boons": {"steel": 1.08}, "power": 1.06}},
+	"pr_janus": {"war": "1757", "side": 1, "road": 1, "name": "The battle in the west", "weeks": 8, "goal": {"beat": ["fo", "re"]}, "ask": "Beat the French or the army of the Empire.",
+		"text": "They are two to one. They are also Soubise. I should like to see how it comes out.",
+		"reward": {"name": "All Germany laughs", "text": "They sing about it even in Frankfurt. The coalition loses 9 will, and its courts quarrel.",
+			"fx": {"foe_will": -9, "accord": -2.0}}},
+	"pr_three": {"war": "1757", "side": 1, "road": 1, "name": "Three capitals", "weeks": 8, "goal": {"hold": ["berlin", "dresden", "breslau"], "until": 24}, "ask": "Hold Berlin, Dresden and Breslau until the twenty-fourth week.",
+		"text": "They have divided my lands between them on paper. It is excellent paper. Let us see that it stays there.",
+		"reward": {"name": "The fox in the middle", "text": "Prussia gains 10 will.", "fx": {"will": 10}}},
+
+	"pr_wins": {"war": "1757", "side": 1, "road": 2, "name": "Short and lively", "weeks": 5, "goal": {"wins": 2}, "ask": "Win two battles.",
+		"text": "Our wars must be short and lively. We are not rich enough for the other kind.",
+		"reward": {"name": "Hats in the air", "text": "Berlin lights its windows. Each victory gives Prussia 2 more will.", "state": {"glory": 2.0}}},
+	"pr_drill": {"war": "1757", "side": 1, "road": 2, "name": "The pillars of the army", "weeks": 7, "goal": {"tilt": 4}, "ask": "Bring Drill back to 4.",
+		"text": "Good infantry takes three years to make and three hours to spend. Make me some more.",
+		"reward": {"name": "Potsdam on the march", "text": "Every camp has its drill yard. An army can drill two reforms in one week.", "state": {"drill": 1.0}}},
+	"pr_school": {"war": "1757", "side": 1, "road": 2, "name": "One clock for all", "weeks": 6, "goal": {"drilled": 1}, "ask": "Have two armies drill the same reform.",
+		"text": "Schwerin has his way of doing things, and Moritz has his father's. I have a watch.",
+		"reward": {"name": "Old sergeants", "text": "Invalids from Potsdam teach the new men. Recruits arrive much less raw.", "state": {"raw": 0.12}}},
+	"pr_guards": {"war": "1757", "side": 1, "road": 2, "name": "First battalion", "weeks": 7, "goal": {"honors": 7}, "ask": "Your regiments hold seven battle honors between them.",
+		"text": "My father collected tall soldiers. I collect good ones. Show me the best regiment you have.",
+		"reward": {"name": "Silver lace", "text": "Your most honored regiment joins the Guards. It hits 10% harder, and losses shake it 12% less.", "fx": {"guard": true}}},
 }
 
 
@@ -206,6 +254,8 @@ static func met(c: Campaign, id: String) -> bool:
 		return c.week >= g.until and g.hold.all(func(t): return c.owner[t] == c.player)
 	if g.has("wins_with"):
 		return c.owner[g.wins_with] == 0 and mine.any(func(a): return a.fight.get("won", false) and a.fight.week >= c.week - 1 and a.fight.get("holding", false))
+	if g.has("beat"):
+		return mine.any(func(a): return a.fight.get("won", false) and a.fight.get("foe", "") in g.beat)
 	if g.has("stood"):
 		return mine.any(func(a): return a.fight.get("won", false) and a.fight.get("stood", false))
 	if g.has("meet"):
