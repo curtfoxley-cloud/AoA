@@ -22,6 +22,7 @@ const HELP := [
 	["Halt", "X on the ground", "C on the ground"],
 	["Hold fire, or fire at will", "Hold LT, then X", "H"],
 	["Formations", "D-pad", "1 2 3 4"],
+	["Take the helper's advice", "Hold LT, then R3", "J"],
 	["Your nation's command", "Hold LT, then Y", "T"],
 	[Playbook.MANY, "L3 (press left stick)", "B"],
 	["Pause", "Y", "Space"],
@@ -77,6 +78,10 @@ var waiting := {}             # ids of regiments ordered while time stands still
 var _pad := 0                 # the controller used last
 var war: War               # the short war, or null
 var campaign: Campaign      # the campaign, or null
+var tutor: Tutor            # the lesson that runs, or null. A lesson never touches a save.
+var adjutant: Adjutant      # the helper in battle
+var tip := {}               # what it says now
+var _tip_in := 0.0
 var map: CampaignMap
 var _grade: CanvasLayer     # the finishing pass over the 3D picture
 var _offer := {}            # the invented general on offer
@@ -179,6 +184,8 @@ func _enter(region: String) -> void:
 func _load_battle(b: Battle) -> void:
 	_enter(Scenarios.region(b.scenario))
 	battle = b
+	adjutant = Adjutant.of(b)
+	tip = {}
 	selected.clear()
 	waiting.clear()
 	_acks.clear()
@@ -205,10 +212,11 @@ func _load_battle(b: Battle) -> void:
 
 func _title() -> void:
 	war = null
+	tutor = null
 	campaign = null
 	Campaign.use("1809")      # the short war and the single battles belong to it
 	_show_map(false)
-	var c := [["campaign:new", "New campaign"], ["war:new", "Short war"], ["new", "Single battle"], ["help", "Controls"], ["settings", "Sound and picture"]]
+	var c := [["campaign:new", "New campaign"], ["war:new", "Short war"], ["new", "Single battle"], ["learn", "Learn to play"], ["settings", "Settings"]]
 	if SaveGame.exists():
 		c.push_front(["continue", "Continue battle"])
 	if SaveGame.exists(SaveGame.WAR_PATH):
@@ -217,17 +225,19 @@ func _title() -> void:
 		c.push_front(["campaign:continue", "Continue campaign"])
 	if not OS.has_feature("web"):
 		c.append(["quit", "Quit"])
-	hud.open_menu("The Age of Armies", [
+	if not Settings.taught:
+		c.push_front(c.pop_at(c.find(["learn", "Learn to play"])))
+	hud.open_menu("The Age of Armies", (["Is this your first time? Start with Learn to play. The two lessons are short, and you can leave them at any time."] if not Settings.taught else []) + [
 		"In a campaign you lead a state across the map, week by week, and fight the battles. You can lead France or Austria in 1809, Prussia in 1757, or the Dutch Republic, Hesse-Kassel or Frankfurt in 1747. In the short war you lead one French division through five battles.",
 		"An army breaks when only 35% of its men are left in the fight. It breaks sooner if the enemy holds more key ground. Hold all of it for five minutes and you win."], c)
 
 
 ## Each press moves one choice along. The menu opens again on the same button.
 func _settings(at := "") -> void:
-	var rows := [["set:music", "Music: " + Settings.LEVELS[Settings.music]], ["set:sounds", "Guns and signals: " + Settings.LEVELS[Settings.sounds]],
+	var rows := [["set:helper", "Helper: " + ("on" if Settings.helper else "off")], ["set:music", "Music: " + Settings.LEVELS[Settings.music]], ["set:sounds", "Guns and signals: " + Settings.LEVELS[Settings.sounds]],
 		["set:picture", "Picture: " + Settings.PICTURE[Settings.picture]]]
 	var back := "campaign:map" if map.visible else ("pause" if _started and battle.winner < 0 else "title")
-	hud.open_menu("Sound and picture", ["Automatic draws the field with fewer points if your machine is slow. Letters and buttons stay sharp."], rows + [[back, "Back"]], [], 0.0, true)
+	hud.open_menu("Settings", ["The helper gives advice in battle and on the map, and explains each page the first time you open it.", "Automatic draws the field with fewer points if your machine is slow. Letters and buttons stay sharp."], rows + [[back, "Back"]], [], 0.0, true)
 	hud.back_choice = back
 	hud.focus_choice(at)
 
@@ -245,14 +255,26 @@ func _choose_field() -> void:
 
 func _pause_menu() -> void:
 	paused = true
+	if tutor:
+		_lesson_menu()
+		return
 	_autosave()
 	hud.open_menu("Battle paused", ["Your battle is saved."] if _started else [],
-		[["resume", "Resume"], ["help", "Controls"], ["war:leave", "Leave the field"] if war or campaign else ["new", "New battle"], ["settings", "Sound and picture"]] + ([["title", "Title"]] if war or campaign else []) + ([] if OS.has_feature("web") else [["quit", "Save and quit"]]))
+		[["resume", "Resume"], ["help", "Controls"], ["war:leave", "Leave the field"] if war or campaign else ["new", "New battle"], ["settings", "Settings"]] + ([["title", "Title"]] if war or campaign else []) + ([] if OS.has_feature("web") else [["quit", "Save and quit"]]))
 
 
 func _menu_choice(what: String) -> void:
 	if what.begins_with("play:"):
 		_call_play(what.trim_prefix("play:"))
+		return
+	if what.begins_with("lesson:"):
+		_lesson_choice(what.trim_prefix("lesson:"))
+		return
+	if what.begins_with("primer:"):
+		Settings.told.append(what.trim_prefix("primer:"))
+		Settings.write()
+		hud.close_menu()
+		_map_wants(what.trim_prefix("primer:"))
 		return
 	if what.begins_with("campaign:"):
 		_campaign_choice(what.split(":"))
@@ -266,6 +288,7 @@ func _menu_choice(what: String) -> void:
 		return
 	if what.begins_with("field:"):
 		war = null
+		tutor = null
 		SaveGame.clear()
 		var f := what.split(":")
 		_load_battle(Scenarios.start(f[1], int(Time.get_unix_time_from_system()), false, int(f[2])))
@@ -283,7 +306,9 @@ func _menu_choice(what: String) -> void:
 			_pause_menu()
 		"settings":
 			_settings()
-		"set:music", "set:sounds", "set:picture":
+		"learn":
+			_learn_menu()
+		"set:helper", "set:music", "set:sounds", "set:picture":
 			Settings.turn(what.trim_prefix("set:"))
 			pace.apply()
 			sound.play("pick")
@@ -292,7 +317,7 @@ func _menu_choice(what: String) -> void:
 			_begin()
 		"help":
 			hud.open_menu("Controls", ["On a touch screen: tap a regiment, then tap the ground or an enemy. Drag to move the view. Pinch to zoom.", "Your men fire by themselves at enemies in range. Hold fire makes them wait. A volley saved for close range hits harder. An order to attack ends the wait.", "To draw a line, hold a finger on the ground, then drag. Tap twice to hurry. Tap a regiment twice to pick every one of its kind.", "Group turns on a mode. In it, taps add regiments, the ground takes a second march, and the top buttons pick foot, guns, horse or light foot."] if input_kind == Controls.Kind.TOUCH else [],
-				[["resume" if _started else "title", "Back"]], [] if input_kind == Controls.Kind.TOUCH else HELP)
+				[["resume" if _started else "learn", "Back"]], [] if input_kind == Controls.Kind.TOUCH else HELP)
 		"title":
 			_autosave()
 			_started = false
@@ -332,6 +357,9 @@ func _call_play(id: String) -> void:
 func _begin() -> void:
 	_started = true
 	hud.close_menu()
+	if tutor and tutor.part == "battle":
+		return
+	_schooled()
 	if battle.time == 0.0:
 		hud.say("Time is stopped. Give your orders, then resume.", Palette.FRANCE)
 		var town := Ground.town_of(battle.scenario)
@@ -339,6 +367,152 @@ func _begin() -> void:
 			_glance = 0.0
 			var there := "%s lies behind %s line." % [Campaign.TOWNS.get(town, {"name": "The town"}).name, "your" if Ground.read(battle.scenario).holder == battle.player else "the enemy"]
 			hud.say(("%s. %s" % [Landmarks.LIST[town].name, there]) if Landmarks.has(town) else there, Palette.INK)
+
+
+# --- Lessons and the helper -------------------------------------------------
+
+func _learn_menu() -> void:
+	hud.open_menu("Learn to play", ["The first lesson is a small battle. It takes about five minutes. The second shows the map of a campaign, and takes about three.",
+		"The helper stays with you after that. It gives advice in battle and on the map, and you can turn it off in Settings."],
+		[["lesson:battle", "Learn to fight"], ["lesson:map", "Learn the map"], ["help", "Controls"], ["title", "Back"]])
+	hud.back_choice = "title"
+
+
+func _lesson_menu() -> void:
+	hud.open_menu("Lesson paused", [], [["lesson:resume", "Go on"], ["lesson:skip", "Skip this step"], ["title", "Leave the lesson"]])
+	hud.back_choice = "lesson:resume"
+
+
+func _lesson_choice(what: String) -> void:
+	match what:
+		"battle":
+			_schooled()
+			war = null
+			campaign = null
+			_show_map(false)
+			tutor = null
+			_load_battle(Tutor.field())
+			tutor = Tutor.start(self, "battle")
+			_begin()
+		"map":
+			_schooled()
+			war = null
+			Campaign.use("1809")
+			tutor = Tutor.start(self, "map")
+			campaign = Campaign.begin("friant", 1809, true, 0)
+			map.chosen = 0
+			_to_map()
+		"resume":
+			hud.close_menu()
+		"skip":
+			hud.close_menu()
+			tutor.skip()
+		"keep":
+			if SaveGame.exists(SaveGame.CAMPAIGN_PATH):
+				hud.open_menu("Play on from here?", ["You have a saved campaign. It will be lost."], [["title", "Keep the old one"], ["lesson:keep_yes", "Play on"]])
+			else:
+				_lesson_choice("keep_yes")
+		"keep_yes":
+			tutor = null
+			hud.close_menu()
+			_save_campaign()
+
+
+## The last step is done.
+func lesson_over(part: String) -> void:
+	sound.play("order")
+	paused = true
+	if part == "battle":
+		hud.open_menu("You can lead a battle", ["You can pick, march, draw a line, attack, save a volley, form square and charge.",
+			"In a big battle, begin with %s. One press gives the whole army a plan. Hills, woods and villages help the men who hold them." % Playbook.MANY,
+			"An army breaks when about a third of its men are left in the fight. Pull tired regiments back before they run."],
+			[["lesson:map", "Learn the map"], ["new", "Fight a battle"], ["title", "Title"]], [], 0.8)
+	else:
+		hud.open_menu("You know the map", ["Break Austria's will to fight before the truce at the end of July. Vienna counts most.",
+			"The papers in the upper left corner can wait. Each one explains itself when you first open it."],
+			[["lesson:keep", "Play on from here"], ["title", "Title"]], [], 0.8)
+
+
+func saw(what: String) -> void:
+	if tutor:
+		tutor.saw(what)
+
+
+## The player has found a way into the game, so the title no longer points at the lessons.
+func _schooled() -> void:
+	if not Settings.taught:
+		Settings.taught = true
+		Settings.write()
+
+
+## Puts another state of the same battle on the field.
+func swap_battle(b: Battle) -> void:
+	battle = b
+	adjutant = Adjutant.of(b)
+	hovered = null
+	waiting.clear()
+	_acks.clear()
+	troops.build(b, field)
+	hud.new_battle()
+	paused = true
+
+
+## Asks the helper what it sees, twice a second.
+func _listen(dt: float) -> void:
+	_tip_in -= dt
+	if _tip_in > 0.0:
+		return
+	_tip_in = 0.5
+	var was: String = tip.get("key", "")
+	tip = adjutant.look() if Settings.helper and tutor == null and _started and battle.winner < 0 else {}
+	if not tip.is_empty() and tip.key != was and tip.sharp:
+		sound.play("alarm")
+
+
+func _take_tip() -> void:
+	if tip.is_empty():
+		if Settings.helper and tutor == null:
+			hud.say("The helper has no advice now.", Palette.INK_SOFT)
+			sound.play("drop")
+		return
+	var t := tip
+	tip = {}
+	_tip_in = 0.6
+	match t.act:
+		"plays":
+			adjutant.resting[t.key] = battle.time + 60.0
+			_open_plays()
+		"call":
+			selected.clear()
+			_call_play(t.play)
+		"cry":
+			_command("cry")
+		_:
+			var who := adjutant.carry_out(t)
+			var at: Vector2 = battle.unit(t.target).pos if t.target >= 0 else (t.to if t.to != Vector2.INF else battle.unit(t.who[0]).pos)
+			var text: String = {"form": Formations.FORM[maxi(0, t.form)].name.to_lower(), "move": "march here", "attack": "attack", "charge": "charge"}[t.act]
+			_flash(at, 0.0, Vector2(60, 40), Palette.FRANCE)
+			_answer(who, text, at, Palette.BAD if t.act == "charge" else Palette.FRANCE)
+
+
+## Gold marks for the lesson, and for the advice on the card.
+func _draw_help(half: float) -> void:
+	var gold := Style.GOLD
+	var beat := 1.0 + 0.12 * sin(Time.get_ticks_msec() * 0.005)
+	if tutor and tutor.part == "battle":
+		var m: Variant = tutor.mark()
+		if m is Vector2:
+			marks.ring(m, 24.0 * beat, half * 1.6, gold)
+		elif m is int and battle.unit(m).on_field():
+			var r := battle.unit(m)
+			marks.box(r.pos, r.facing, r.footprint() + Vector2(14, 14) * beat, half * 1.6, gold)
+	elif not tip.is_empty() and not hud.menu_open():
+		for id in tip.who:
+			var r := battle.unit(id)
+			marks.box(r.pos, r.facing, r.footprint() + Vector2(14, 14) * beat, half, gold)
+			var to: Vector2 = battle.unit(tip.target).pos if tip.target >= 0 else tip.to
+			if to != Vector2.INF:
+				marks.arrow(r.pos, to, half, Color(gold, 0.8))
 
 
 # --- The war ----------------------------------------------------------------
@@ -513,6 +687,8 @@ func _show_map(on: bool) -> void:
 
 
 func _save_campaign(with: Battle = null) -> void:
+	if tutor:
+		return
 	if not SaveGame.write(with, SaveGame.CAMPAIGN_PATH, null, campaign):
 		hud.say("The campaign could not be saved.", Palette.BAD)
 
@@ -586,6 +762,7 @@ func _prussian_rules() -> void:
 
 
 func _to_map() -> void:
+	_schooled()
 	hud.close_menu()
 	_show_map(true)
 	map.open(campaign)
@@ -598,6 +775,16 @@ func _to_map() -> void:
 
 
 func _map_wants(what: String) -> void:
+	if tutor and what == "menu":
+		_lesson_menu()
+		return
+	saw(what)
+	if Settings.helper and not what in Settings.told:
+		var page := Primer.page(what, campaign)
+		if not page.is_empty():
+			hud.open_menu(page[0], page.slice(1), [["primer:" + what, "Go on"]], [], 0.3)
+			hud.back_choice = "primer:" + what
+			return
 	match what:
 		"save":
 			_save_campaign()
@@ -626,7 +813,7 @@ func _map_wants(what: String) -> void:
 			_laurels()
 		"menu":
 			_save_campaign()
-			hud.open_menu("The campaign is saved", [], [["campaign:map", "Back to the map"], ["settings", "Sound and picture"], ["campaign:rules", "How the map works"], ["campaign:story", "Battles so far"], ["title", "Title"]] + ([] if OS.has_feature("web") else [["quit", "Quit"]]))
+			hud.open_menu("The campaign is saved", [], [["campaign:map", "Back to the map"], ["settings", "Settings"], ["campaign:rules", "How the map works"], ["campaign:story", "Battles so far"], ["title", "Title"]] + ([] if OS.has_feature("web") else [["quit", "Quit"]]))
 			hud.back_choice = "campaign:map"
 		"fight":
 			_battle_menu()
@@ -637,7 +824,8 @@ func _map_wants(what: String) -> void:
 				c.append(["campaign:answer:%d" % i, e.choices[i][0], e.choices[i][1]])
 			hud.open_menu(e.title, [CampaignEvents.text(campaign)], c, [], 0.4, true)
 		"over":
-			SaveGame.clear(SaveGame.CAMPAIGN_PATH)
+			if not tutor:
+				SaveGame.clear(SaveGame.CAMPAIGN_PATH)
 			hud.open_menu(("The war is won" if campaign.won() else "The war is lost") if campaign.lead == "" else ("A %s war for %s" % ["good" if campaign.won() else "bad", campaign.home().trim_prefix("Hesse-")]), [campaign.ending(), campaign.date() + ". %s's will to fight stands at %d, and that of %s at %d." % [Campaign.LAND[0], ceili(campaign.will[0]), Campaign.LAND[1].replace("The ", "the "), ceili(campaign.will[1])]],
 				[["campaign:end", "The story of the war"], ["title", "Title"]], [], 1.0)
 
@@ -1550,6 +1738,8 @@ func _finish() -> void:
 
 func _autosave() -> void:
 	_save_in = AUTOSAVE_EVERY
+	if tutor:
+		return
 	if campaign:
 		if _started and battle.winner < 0:
 			_save_campaign(battle)
@@ -1581,6 +1771,8 @@ func _process(dt: float) -> void:
 		pace.watch(dt)
 	dt = minf(dt, 0.1)
 	music.play("field" if _started and not map.visible and battle.winner < 0 else Music.of(campaign))
+	if tutor and not hud.menu_open() and map.visible == (tutor.part == "map"):
+		tutor.update(dt)
 	if map.visible:
 		map.update(dt)
 		hud.refresh()
@@ -1606,6 +1798,7 @@ func _process(dt: float) -> void:
 	_place_camera()
 	troops.update(ran, clampf(_debt / Battle.TICK, 0.0, 1.0))
 	_look()
+	_listen(dt)
 	_draw_marks()
 	hud.refresh()
 	if battle.winner >= 0 and _started:
@@ -1819,6 +2012,8 @@ func _attack(t: Regiment, charge: bool) -> void:
 		else:
 			refused = r.name
 	charge_armed = false
+	if charge and not who.is_empty():
+		saw("charge")
 	_flash(t.pos, t.facing, t.footprint(), Color("ff5a45") if charge else Color("ffb13d"))
 	_answer(who, "%s %s" % ["charge" if charge else "attack", t.name], t.pos, Palette.BAD if charge else Palette.WARN)
 	if refused != "" and not who.is_empty():
@@ -1961,6 +2156,8 @@ func _march(to: Vector2, face: float) -> void:
 	for m in plan:
 		var end: Vector2 = m[0].legs[-1][0] if not m[0].legs.is_empty() else m[0].order_pos
 		_flash(end, m[2] if not is_nan(m[2]) else (end - m[0].pos).angle(), m[0].footprint(), Color("dfe9ff"))
+	if not is_nan(face):
+		saw("line")
 	_answer(plan.map(func(m): return m[0]), "hurry here" if hurry else ("then march here" if next else "march here"), to)
 
 
@@ -2039,6 +2236,8 @@ func _command(what: String) -> void:
 				battle.order_halt(r)
 			if not selection().is_empty():
 				_answer(who, "halt", selection()[0].pos)
+		"advise":
+			_take_tip()
 		"cry":
 			var who := battle.order_cry(battle.player)
 			if who.is_empty():
@@ -2185,6 +2384,8 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e.is_action_pressed("select_all"):
 		selected = battle.units.filter(func(r): return r.side == battle.player and r.fighting()).map(func(r): return r.id)
 		_picked()
+	elif e.is_action_pressed("advise") or (e.is_action_pressed("find") and e is InputEventJoypadButton and adding()):
+		_command("advise")
 	elif e.is_action_pressed("find"):
 		# To the picked regiment, or to the last piece of news.
 		if not selection().is_empty():
@@ -2207,7 +2408,7 @@ func _mouse(e: InputEventMouse) -> void:
 	_pointer = e.position
 	if e is InputEventMouseMotion:
 		if e.button_mask & MOUSE_BUTTON_MASK_MIDDLE:
-			_pan(e.relative)
+			_pan(e.position, e.relative)
 		elif _placing:
 			_draw_line_to(ground_at(e.position))
 		return
@@ -2236,8 +2437,10 @@ func _mouse(e: InputEventMouse) -> void:
 				_march(_place_at, _place_face)
 
 
-func _pan(by: Vector2) -> void:
-	focus = battle.terrain.clamp_inside(focus - by.rotated(yaw) * zoom * 0.0011, 0.0)
+## The ground follows the finger: the place under it stays under it.
+func _pan(at: Vector2, by: Vector2) -> void:
+	var step := ground_at(at - by) - ground_at(at)
+	focus = battle.terrain.clamp_inside(focus + step.limit_length(zoom * 0.6), 0.0)
 
 
 func _touch(e: InputEvent) -> void:
@@ -2286,7 +2489,7 @@ func _touch(e: InputEvent) -> void:
 			zoom = clampf(zoom * was.length() / now.length(), 45.0, 700.0)
 			yaw = wrapf(yaw - was.angle_to(now), -PI, PI)
 	elif _drag >= SLOP:
-		_pan(e.relative)
+		_pan(e.position, e.relative)
 	_touches[e.index] = e.position
 
 
@@ -2332,6 +2535,7 @@ func _draw_marks() -> void:
 		var t: float = (now - a.at) / float(ACK_TIME)
 		var close := maxf(0.0, 1.0 - t * 3.0)
 		marks.box(a.pos, a.face, a.size + Vector2(70, 70) * close, half * (2.4 - t), Color(a.col, minf(1.0, 2.5 * (1.0 - t))))
+	_draw_help(half)
 	if _placing:
 		for m in _plan_move(_place_at, _place_face):
 			marks.box(m[1], m[2], m[0].footprint(), half, Color("ffe9a8"))

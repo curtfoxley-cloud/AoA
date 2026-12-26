@@ -11,6 +11,11 @@ static func art(sheet: String) -> String:
 
 
 ## Lines drawn on the ground. White does not show on paper, so pale marks turn to blue ink.
+const GOLD := Color("ffcf5a")
+
+
 static func mark(c: Color) -> Color:
+	if c.is_equal_approx(Color(GOLD, c.a)):
+		return c              # the lesson and the helper must stand out
 	return Color("1f3f8f", c.a) if c.s < 0.4 else c.darkened(0.25)
 

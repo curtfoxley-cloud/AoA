@@ -30,6 +30,12 @@ var _press: SubViewport        # colors the map when a town changes hands
 var _wash: ShaderMaterial
 var _lines := {}               # where the player's wagons reach
 var _bar: HBoxContainer
+var _card: TipCard             # the helper's advice
+var _lesson: TipCard
+var tip := {}
+var _seen := {}                # advice the player has dealt with this week
+var _seen_week := -1
+var _asked := 0                # the state of the campaign when the helper last looked
 var _desk: VBoxContainer
 var _b := {}
 var _walk := {}                # army index -> [from, to, 0..1]
@@ -92,6 +98,11 @@ func setup(m: Node3D, h: Hud) -> void:
 		h._live(b)
 		(_desk if id in ["orders", "reforms", "nation", "courts", "purse", "history"] else _bar).add_child(b)
 		_b[id] = b
+	_card = TipCard.new()
+	_card.pressed.connect(take_tip)
+	add_child(_card)
+	_lesson = TipCard.new()
+	add_child(_lesson)
 	hide()
 
 
@@ -100,6 +111,8 @@ func open(campaign: Campaign) -> void:
 	_lay(Wars.now.map.art)
 	_walk.clear()
 	_note = {}
+	_seen.clear()
+	_asked = 0
 	_wait = 0.0
 	if chosen < 0 or chosen >= c.armies.size() or not c.leads(c.armies[chosen]) or c.armies[chosen].at == "" or c.armies[chosen].steps > 1:
 		_next_army()
@@ -228,6 +241,7 @@ func act(t: String) -> void:
 	var from := a.at
 	var was: int = c.owner[t]
 	var did := c.march(a, t)
+	main.saw("march")
 	_walk[chosen] = [from, t, 0.0]
 	main.sound.play("order")
 	if did == "battle":
@@ -262,6 +276,8 @@ func _why_not(a: CampaignArmy, t: String) -> String:
 
 
 func _pick(i: int) -> void:
+	if i != chosen:
+		main.saw("army")
 	chosen = i
 	spot = c.armies[i].at
 	main.sound.play("pick")
@@ -280,6 +296,7 @@ func _next_army(step := 1) -> void:
 func press(id: String) -> void:
 	if busy():
 		return
+	_seen["siege:" + army().at if id == "siege" and army() else id] = true
 	match id:
 		"go":
 			act(spot)
@@ -400,7 +417,10 @@ func hear(e: InputEvent) -> void:
 			spot = army().at
 			main.sound.play("drop")
 	elif e.is_action_pressed("prev_unit") or e.is_action_pressed("next_unit"):
+		var was := chosen
 		_next_army(-1 if e.is_action_pressed("prev_unit") else 1)
+		if was != chosen:
+			main.saw("army")
 		if chosen >= 0:
 			_pick(chosen)
 	elif e.is_action_pressed("charge"):
@@ -414,6 +434,8 @@ func hear(e: InputEvent) -> void:
 	elif e.is_action_pressed("zoom_in"):
 		if not c.temper.is_empty() and c.lead == "":
 			press("nation")
+	elif e.is_action_pressed("advise"):
+		take_tip()
 	elif e.is_action_pressed("find"):
 		press("history")
 	elif e.is_action_pressed("fast"):
@@ -461,6 +483,9 @@ func update(dt: float) -> void:
 		if _walk[i][2] >= 1.0:
 			_walk.erase(i)
 	if not hud.menu_open():
+		# One push of the stick is one press, however long it lasts.
+		if main.input_kind == Controls.Kind.PAD and Input.is_action_just_pressed("zoom_out"):
+			take_tip()
 		var stick := Input.get_vector("left", "right", "up", "down")
 		_repeat -= dt
 		if stick.length() < 0.5:
@@ -486,6 +511,7 @@ func update(dt: float) -> void:
 			if _wait <= 0.0:
 				_foe_step()
 	_buttons()
+	_advise()
 	queue_redraw()
 
 
@@ -1348,8 +1374,8 @@ func _tip_height() -> float:
 
 
 func _tip(top: float) -> void:
-	if hud.menu_open():
-		return
+	if hud.menu_open() or (_lesson.visible and not _card.visible):
+		return                    # the lesson speaks alone
 	var s := advice()
 	var w := 306.0
 	var r := Rect2(12, top, w, _tip_height())
@@ -1373,17 +1399,73 @@ static func chance(p: float) -> String:
 	return "strong odds" if p > 0.82 else ("good odds" if p > 0.62 else ("even odds" if p > 0.42 else ("poor odds" if p > 0.22 else "a slaughter")))
 
 
+## Where the news lies. It has no height when there is none.
+func _news_box() -> Rect2:
+	var w := 320.0
+	var tall := 0.0
+	for n in c.news.slice(-4):
+		tall += hud.font.get_multiline_string_size(n.text, HORIZONTAL_ALIGNMENT_LEFT, w - 28, 17).y + 5.0
+	if tall > 0.0:
+		tall += 14.0
+	return Rect2(size.x - w - 12, 84.0 if _tall() else size.y - 84 - tall, w, tall)
+
+
+## The helper's card and the lesson stand over the news, or under it on a phone held upright.
+func _advise() -> void:
+	if c.week != _seen_week:
+		_seen_week = c.week
+		_seen.clear()
+	var t: Tutor = main.tutor
+	_lesson.visible = t != null and t.part == "map" and not t.over and not hud.menu_open()
+	var on: bool = Settings.helper and not busy() and (t == null or t.at == t.steps.size() - 1)
+	if on:
+		var state := hash([c.week, chosen, _seen, c.owner, c.decree, c.promises, c.armies.map(func(a): return [a.at, a.steps])])
+		if state != _asked:
+			_asked = state
+			tip = Staff.advice(c, chosen, _seen)
+	_card.visible = on and not tip.is_empty()
+	var box := _news_box()
+	var y := box.end.y + 8.0 if _tall() else box.position.y - 8.0
+	if _card.visible:
+		var there: bool = tip.what == "march" and chosen == tip.army and spot == tip.town
+		var what: String = {"march": "go there" if there else "show me", "stay": "next", "week": "end the week", "depot": "build it"}.get(tip.what, "open it")
+		var h := _card.put("Advice", tip.say, tip.why, hud.follow("advise_map", what), Color("4d5a2f"))
+		_card.position = Vector2(size.x - TipCard.WIDE - 12, y if _tall() else y - h)
+		y += (h + 8.0) * (1.0 if _tall() else -1.0)
+	if _lesson.visible:
+		var w := t.words()
+		var h := _lesson.put(w.head, w.say, w.why, "", Palette.FRANCE)
+		_lesson.position = Vector2(size.x - TipCard.WIDE - 12, y if _tall() else y - h)
+
+
+## Follows the advice. For a march, the first press only shows it, and the second gives the order.
+func take_tip() -> void:
+	if busy() or not _card.visible or tip.is_empty():
+		return
+	match tip.what:
+		"march":
+			if chosen == tip.army and spot == tip.town:
+				act(tip.town)
+				return
+			_pick(tip.army)
+			spot = tip.town
+			_ring = {"town": spot, "born": Time.get_ticks_msec(), "col": Palette.WARN}
+		"stay":
+			_seen[tip.key] = true
+			main.sound.play("pick")
+		_:
+			if tip.army >= 0:
+				_pick(tip.army)
+			_seen[tip.key] = true
+			press(tip.what)
+
+
 func _news() -> void:
 	var list := c.news.slice(-4)
 	if list.is_empty():
 		return
 	var w := 320.0
-	var tall := 0.0
-	for n in list:
-		tall += hud.font.get_multiline_string_size(n.text, HORIZONTAL_ALIGNMENT_LEFT, w - 28, 17).y + 5.0
-	var r := Rect2(size.x - w - 12, size.y - 84 - tall - 14, w, tall + 14)
-	if _tall():
-		r.position.y = 84.0
+	var r := _news_box()
 	_box(r)
 	var y := r.position.y + 8.0
 	for n in list:

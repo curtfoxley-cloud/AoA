@@ -2532,3 +2532,115 @@ func test_every_war_has_its_music() -> void:
 			var s: AudioStreamMP3 = load("res://assets/music/%s.mp3" % t)
 			ok(s != null and s.get_length() > 60.0, "%s has %s" % [id, t])
 	ok(Music.TUNES.keys().all(func(w): return Wars.LIST.has(w)) and Music.TUNES.size() == Wars.LIST.size(), "no war is silent")
+
+
+# --- The helper and the lessons ---------------------------------------------
+
+func test_the_adjutant_sees_horse_and_gives_no_order_itself() -> void:
+	var b := Scenarios.start(Scenarios.DANUBE, 3)
+	b.ai.clear()
+	var h := Adjutant.of(b)
+	ok(h.look().act == "plays", "before the first order it asks for a plan")
+	var r := b.unit(0)
+	var o := b.unit(16)
+	o.pos = r.pos + Vector2(0, -260)
+	o.facing = PI * 0.5
+	b.order_charge(o, r)
+	for i in 50:
+		b.step()
+	var before := var_to_bytes(b.to_dict())
+	var t := h.look()
+	ok(t.act == "form" and t.sharp and t.who == [0], "horse that rides at a line comes first: %s" % t.get("say", ""))
+	ok(var_to_bytes(b.to_dict()) == before, "looking changes nothing in the battle")
+	ok(h.carry_out(t) == [r] and r.next_form == F.SQUARE, "the player's yes forms the square")
+	ok(h.look().get("key", "") != t.key, "and the advice is gone")
+
+
+func test_the_adjutant_opens_the_square_again() -> void:
+	var b := Scenarios.start(Scenarios.DANUBE, 3)
+	b.ai.clear()
+	var h := Adjutant.of(b)
+	b.unit(1).form = F.SQUARE
+	ok(h.tips().any(func(t): return t.key == "open:1"), "with no horse near, a square should open")
+
+
+func test_the_adjutant_points_at_an_open_flank() -> void:
+	var b := Scenarios.start(Scenarios.DANUBE, 3)
+	b.ai.clear()
+	var h := Adjutant.of(b)
+	var horse := b.unit(5)
+	var prey := b.unit(9)
+	prey.pos = horse.pos + Vector2(0, -160)
+	prey.facing = 0.0
+	prey.morale = 40.0
+	prey.seen = true
+	var t: Array = h.tips().filter(func(x): return x.key == "ride:5")
+	ok(t.size() == 1 and t[0].target == 9 and "flank" in t[0].why, "it says whom to charge, and why")
+	h.carry_out(t[0])
+	ok(horse.order == O.CHARGE and horse.order_target == 9, "and the horse goes")
+
+
+func test_advice_that_nobody_takes_rests() -> void:
+	var b := Scenarios.start(Scenarios.DANUBE, 3)
+	b.ai.clear()
+	var h := Adjutant.of(b)
+	b.unit(1).form = F.SQUARE
+	b.order_move(b.unit(0), b.unit(0).pos + Vector2(0, -20))
+	h.look()
+	var first: String = h.tip.key
+	b.time += Adjutant.LINGER + 1.0
+	h.look()
+	ok(h.tip.get("key", "") != first, "after a while it stops saying the same thing")
+
+
+func test_the_staff_does_not_touch_the_campaign() -> void:
+	for lead in 2:
+		var c := Campaign.begin("friant" if lead == 0 else "charles", 11, true, lead)
+		c.event = {}
+		var before := var_to_bytes(c.to_dict())
+		var t := Staff.advice(c, c.armies.find(c.mine()[0]), {"orders": true})
+		ok(not t.is_empty() and t.say != "" and t.why != "", "it has something to say: %s %s" % [t.say, t.why])
+		ok(var_to_bytes(c.to_dict()) == before, "asking changes nothing")
+
+
+func test_following_the_staff_gets_through_a_war() -> void:
+	var c := Campaign.begin("friant", 5, true, 0)
+	var seen := {}
+	var week := c.week
+	var marches := 0
+	for i in 3000:
+		if c.result() >= 0 or c.week > 8:
+			break
+		if c.week != week:
+			week = c.week
+			seen.clear()
+		if not c.event.is_empty():
+			CampaignEvents.answer(c, 0)
+		elif not c.pending.is_empty():
+			c.leave_it()
+		elif c.foes_move:
+			c.next_step()
+		else:
+			var t := Staff.advice(c, 0, seen)
+			match t.what:
+				"march":
+					ok(c.can_march(c.armies[t.army], t.town) > 0, "the march is possible: " + t.say)
+					c.march(c.armies[t.army], t.town)
+					marches += 1
+				"week":
+					c.end_week()
+				_:
+					seen[t.key] = true
+	ok(c.week > 8 or c.result() >= 0, "the advice never runs in a circle (week %d)" % c.week)
+	ok(marches > 3, "it moves the armies: %d marches" % marches)
+
+
+func test_a_lesson_has_no_winner() -> void:
+	var b := Tutor.field()
+	for i in 50:
+		b.step()
+	ok(b.winner == -1, "an empty field wins nothing")
+	var again := Battle.from_dict(b.to_dict())
+	ok(again.drill and again.terrain.keys.is_empty(), "a step can be started again")
+	again.step()
+	ok(again.winner == -1, "also after that")
