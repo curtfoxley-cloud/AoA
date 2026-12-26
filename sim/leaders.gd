@@ -65,6 +65,7 @@ const AUSTRIANS := {
 const FAMILY := ["Morel", "Garnier", "Lefort", "Chauvin", "Marchais", "Delorme", "Fabvier", "Rousselot", "Tessier", "Boyeldieu", "Carlier", "Vasseur", "Duhamel", "Picard", "Lacombe", "Barrois", "Gauthrin", "Hulot", "Perrin", "Sicard", "Tavernier", "Collin", "Royer", "Maillard", "Desnoyers", "Courtois", "Bessard", "Aubry", "Lemoine", "Pascal"]
 
 const FAMILY_DUTCH := ["Van Dijk", "De Vries", "Bakker", "Van Loon", "Brouwer", "Mulder", "De Graaf", "Hoekstra", "Van den Berg", "Kuiper", "Verhoeven", "Van Leeuwen", "Dekker", "Postma", "Van Beek", "De Wit", "Schouten", "Van Houten", "Terpstra", "Van Rijn", "Smit", "Hendriks", "Van Dam", "Blom"]
+const FAMILY_PRUSSIA := ["Arnim", "Bredow", "Rohr", "Quast", "Lettow", "Borcke", "Knobelsdorff", "Wedel", "Below", "Zastrow", "Massow", "Stutterheim"]
 const FAMILY_HESSE := ["Riedel", "Vogt", "Schaefer", "Hahn", "Kessler", "Wagener", "Lotz", "Schreiber", "Bickel", "Heppe", "Kraushaar", "Dippel"]
 const FAMILY_BRITAIN := ["Harding", "Ashby", "Fletcher", "Cole", "Bennett", "Marsh", "Forbes", "Reid", "Whitlock", "Tanner", "Hale", "Pryce", "Barlow", "Sutton", "Webb", "Crewe"]
 
@@ -82,7 +83,7 @@ const CHIEFS := {
 
 ## An invented colonel for a regiment. "taken" holds the family names in use.
 static func colonel(rng: RandomNumberGenerator, arm: int, taken: Array, house := 0) -> Dictionary:
-	var all: Array = [FAMILY, FAMILY_AUSTRIA, FAMILY_DUTCH, FAMILY_HESSE, FAMILY_BRITAIN][house]
+	var all: Array = [FAMILY, FAMILY_AUSTRIA, FAMILY_DUTCH, FAMILY_HESSE, FAMILY_BRITAIN, FAMILY_PRUSSIA][house]
 	var names := all.filter(func(n): return not n in taken)
 	if names.is_empty():
 		names = all.duplicate()

@@ -4,7 +4,7 @@ extends RefCounted
 ## The pictures come from tools/art/landmarks.py: landmark_TOWN.png for the battlefield, and one cell of landmarks.png for the map.
 
 const COLUMNS := 8            # cells in a row of landmarks.png
-const ROWS := 6
+const ROWS := 8
 const FAR := 160.0            # metres from the edge of the battlefield to the landmark
 
 ## cell: its place in landmarks.png, the same as ORDER in the script. wide: drawn at a smaller scale, because it stands on a hill.
@@ -54,6 +54,26 @@ const LIST := {
 	"aachen": {"cell": 41, "name": "The cathedral", "note": "Charlemagne built the round chapel. Thirty kings and more were crowned in it."},
 	"kassel": {"cell": 42, "wide": true, "name": "The Hercules", "note": "Landgrave Karl set this copper giant over his park. It was finished in 1717."},
 	"frankfurt": {"cell": 43, "name": "St. Bartholomew's church", "note": "The electors chose the German emperors here. From 1562 they were crowned here too."},
+
+	"berlin": {"cell": 44, "name": "The royal palace", "note": "Andreas Schlüter made it a Baroque palace from 1699. Its dome came only in 1850. King Frederick preferred Potsdam."},
+	"dresden": {"cell": 45, "name": "The Frauenkirche", "note": "The stone church was finished in 1743. In 1760 Frederick's guns fired at it. Witnesses said the balls bounced off the dome."},
+	"breslau": {"cell": 46, "name": "The cathedral of St. John", "note": "Its towers got new caps after 1556. A fire took the towers in 1759."},
+	"schweidnitz": {"cell": 47, "name": "The Church of Peace", "note": "The Emperor allowed the Protestants one church and made it hard to build. They used wood, clay and straw, and finished in ten months. It holds 7,500 people."},
+	"prague": {"cell": 48, "wide": true, "name": "The stone bridge and the castle", "note": "Charles IV began the bridge in 1357. Most of its statues were put up between 1683 and 1714. The cathedral on the hill was still unfinished."},
+	"magdeburg": {"cell": 49, "name": "The cathedral", "note": "It took about 300 years to build. A cross went up on the north tower in 1520. Both towers are about 100 metres high."},
+	"wittenberg": {"cell": 50, "name": "The castle church", "note": "Luther is buried here. Guns of the Imperial army set it on fire in 1760, and it burned out."},
+	"torgau": {"cell": 51, "name": "Hartenfels castle", "note": "The electors of Saxony lived here. Luther opened its chapel in 1544. Bears are kept in the moat."},
+	"halle": {"cell": 52, "name": "The market church and the Red Tower", "note": "Four towers and one more gave Halle the name of the city of five towers. Handel was baptized here in 1685."},
+	"leipzig": {"cell": 53, "name": "St. Thomas's church", "note": "Johann Sebastian Bach led the music here from 1723 until he died in 1750."},
+	"naumburg": {"cell": 54, "name": "The cathedral", "note": "Its founders stand inside in stone. Uta is the most famous of them. The western towers got their roofs only in the 19th century."},
+	"bautzen": {"cell": 55, "name": "The Reichenturm", "note": "It leans, and you can still climb it."},
+	"erfurt": {"cell": 56, "name": "The cathedral and St. Severus", "note": "Two churches share one hill. The bell Gloriosa was cast in 1497. It weighs more than eleven tons."},
+	"eisenach": {"cell": 57, "wide": true, "name": "The Wartburg", "note": "Luther hid here in 1521 and 1522. By 1757 parts of the castle were falling down. Today's great tower was finished in 1859."},
+	"bamberg": {"cell": 58, "name": "The cathedral", "note": "A pope and an emperor lie here. The eastern towers were still the lower ones. They were raised after 1766."},
+	"pilsen": {"cell": 59, "name": "St. Bartholomew's church", "note": "Its tower is about 102 metres high. A second tower was planned and never finished."},
+	"koniggratz": {"cell": 60, "name": "The White Tower", "note": "This bell tower was begun in 1574. It is 72 metres high."},
+	"olmutz": {"cell": 61, "name": "The Holy Trinity Column", "note": "It was new. Maria Theresa came to its blessing in 1754. In 1758 the townspeople asked General Keith to spare it from his guns, and he agreed."},
+	"glatz": {"cell": 62, "wide": true, "name": "The fortress", "note": "Prussia took the town in 1742 and made the fortress much larger."},
 }
 
 

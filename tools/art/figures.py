@@ -88,6 +88,20 @@ KIT['ao_hussar'] = dict(KIT['fo_hussar'], coat='3d5a8c', lapel='3d5a8c', epaul='
 KIT['fo_team'] = dict(KIT['fo_gun'], horse=COAT, mane=MANE, cloth='3f5c92', edge='c23b34')
 KIT['nl_team'] = dict(KIT['nl_gun'], horse=COAT, mane=MANE, cloth='34486f', edge='c23b34')
 
+# The war of 1757. Prussian blue is darker than French blue, and everything about it is tight and plain.
+KIT['pr_line'] = dict(KIT['fo_line'], coat='2f4270', face='c23b34', lapel='c23b34', legs='3f3b40', gaiter=BLACK, tail='c23b34', epaul='2f4270', trim='f2eddd', plume='2b2a30', belts=WHITE, hair='d8d2c4')
+KIT['pr_guard'] = dict(KIT['pr_line'], hat='mitre', face='d9ac45', lapel='c23b34', plume='f2eddd')
+KIT['pr_light'] = dict(KIT['pr_line'], face='7fa0c8', lapel='2f4270', tail='7fa0c8', legs='7fa0c8', trim='2b2a30', plume='7fa0c8', hair='6b4a2c')
+KIT['pr_gun'] = dict(KIT['pr_line'], face='2f4270', lapel='2f4270', pack=False)
+KIT['pr_heavy'] = dict(KIT['nl_heavy'], coat='efe6cc', face='34486f', lapel='efe6cc', tail='34486f', epaul='efe6cc', cuirass='3a3b44', trim='26252b', plume='f2eddd', cloth='34486f', edge='f2eddd', hair='d8d2c4')
+KIT['pr_horse'] = dict(KIT['nl_heavy'], coat='7fa0c8', face='c23b34', lapel='c23b34', tail='c23b34', epaul='7fa0c8', trim='26252b', plume='f2eddd', cloth='7fa0c8', edge='c23b34', hair='d8d2c4')
+KIT['pr_hussar'] = dict(KIT['fo_hussar'], coat='a83a32', lapel='a83a32', epaul='34486f', tail='a83a32', legs='efe3c2', braid=WHITE, hat='mirliton', plume='f2eddd', cloth='34486f', edge='a83a32')
+KIT['ao_heavy'] = dict(KIT['nl_heavy'], coat='efeadb', face='c23b34', lapel='efeadb', tail='c23b34', epaul='efeadb', legs='c23b34', cuirass='3a3b44', trim='d9ac45', plume='4c8a4e', cloth='c23b34', edge='d9ac45', hair='6b4a2c')
+# The Army of the Empire: every contingent dressed as its prince could pay for. This is one of them.
+KIT['re_line'] = dict(KIT['fo_line'], coat='d8d0ba', face='4f6fa0', lapel='4f6fa0', legs='4f6fa0', gaiter=BLACK, tail='4f6fa0', epaul='d8d0ba', trim='d9ac45', plume='4c8a4e', hair='6b4a2c')
+KIT['re_heavy'] = dict(KIT['nl_heavy'], coat='d8d0ba', face='8a3030', lapel='d8d0ba', tail='8a3030', epaul='d8d0ba', cuirass='3a3b44', trim='d9ac45', plume='4c8a4e', cloth='8a3030', edge='d9ac45')
+KIT['re_gun'] = dict(KIT['re_line'], coat='6f747c', face='8a3030', lapel='6f747c', epaul='6f747c', legs='6f747c', tail='8a3030', pack=False)
+
 for _k, _c, _e in (('ba', '34486f', 'c23b34'), ('wu', '8aa2c0', '2f3036'), ('sa', '46684a', 'c23b34')):
     KIT[_k + '_team'] = dict(KIT[_k + '_gun'], horse=COAT, mane=MANE, cloth=_c, edge=_e)
 

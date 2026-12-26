@@ -8,6 +8,9 @@ func _init() -> void:
 		if arg.size() > 2 and arg[2] == "1747":
 			_low_countries(s)
 			continue
+		if arg.size() > 2 and arg[2] == "1757":
+			_silesia(s)
+			continue
 		var c := Campaign.begin(["saint_hilaire", "friant", "broussier"][s % 3], s)
 		var a: CampaignArmy = c.armies[s % 2]
 		var d: CampaignArmy = c.armies[2 + s % 3]
@@ -47,6 +50,22 @@ func _low_countries(s: int) -> void:
 	var at: String = towns[c.rng.randi() % towns.size()]
 	var ways: Array = Campaign.neighbors(at).filter(func(t): return t in towns)
 	c.pending = {"att": france if s % 2 == 0 else allies, "def": allies if s % 2 == 0 else france, "at": at, "from": ways[c.rng.randi() % ways.size()]}
+	_fight(c)
+
+
+## The same for the war of 1757.
+func _silesia(s: int) -> void:
+	var c := Campaign.begin_1757(s)
+	var foe := s % 6
+	var ours := 6 + (s / 6) % 4
+	c.king = ours if c.rng.randf() < 0.3 else -1
+	Temper.tilt(c, 1, -c.rng.randf_range(0.0, 3.0))
+	c.armies[foe].thin(c.rng.randf_range(0.0, 0.25))
+	c.armies[ours].thin(c.rng.randf_range(0.0, 0.35))
+	var towns: Array = Campaign.TOWNS.keys()
+	var at: String = towns[c.rng.randi() % towns.size()]
+	var ways: Array = Campaign.neighbors(at)
+	c.pending = {"att": foe if s % 2 == 0 else ours, "def": ours if s % 2 == 0 else foe, "at": at, "from": ways[c.rng.randi() % ways.size()]}
 	_fight(c)
 
 

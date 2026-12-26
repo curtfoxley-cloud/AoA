@@ -344,7 +344,7 @@ const LIST := {
 
 ## The events of the war on the table.
 static func book() -> Dictionary:
-	return LIST if Wars.id == "1809" else Events1747.LIST
+	return {"1809": LIST, "1747": Events1747.LIST, "1757": Events1757.LIST}[Wars.id]
 
 
 static func _can(c: Campaign, id: String) -> int:
@@ -354,6 +354,8 @@ static func _can(c: Campaign, id: String) -> int:
 		return -1
 	if Wars.id == "1747":
 		return Events1747.can(c, id)
+	if Wars.id == "1757":
+		return Events1757.can(c, id)
 	var lead := c.armies.find(c.own_armies(c.player)[0])
 	var up: bool = c.armies[lead].at != ""
 	match id:
@@ -552,7 +554,7 @@ static func draw(c: Campaign) -> void:
 	for id in hot + rest:
 		var i := _can(c, id)
 		if i >= 0 and c.rng.randf() < book()[id].chance:
-			c.event = {"id": id, "army": i, "reg": _regiment(c.armies[i], id.trim_prefix("au_").trim_prefix("hk_").trim_prefix("ff_"))}
+			c.event = {"id": id, "army": i, "reg": _regiment(c.armies[i], id.trim_prefix("au_").trim_prefix("hk_").trim_prefix("ff_").trim_prefix("pr_"))}
 			c.seen.append(id)
 			return
 
@@ -612,7 +614,7 @@ static func apply(c: Campaign, fx: Dictionary, a: CampaignArmy, reg := "") -> St
 					x.unplan()
 					x.recruits = maxi(0, x.recruits + v)
 					x.share_out()
-				said.append("Each of your %s gets %d recruits." % ["corps" if c.player == 1 and Wars.id == "1809" else "armies", v])
+				said.append("Each of your %s %s %d recruits." % ["corps" if c.player == 1 and Wars.id == "1809" else "armies", "gets" if v > 0 else "gives up", absi(v)])
 			"gain":
 				for r in a.regiments:
 					r.men = mini(r.full, r.men + int(r.full * v))
@@ -636,7 +638,7 @@ static func apply(c: Campaign, fx: Dictionary, a: CampaignArmy, reg := "") -> St
 			"food":
 				a.foraged = v
 				a.hungry = 0
-				said.append("%s eats for %d weeks." % [a.who(), v])
+				said.append("%s eats for %d week%s." % [a.who(), v, "" if v == 1 else "s"])
 			"rest":
 				a.steps = 2
 				said.append("%s stays where it is this week." % a.who())
@@ -715,6 +717,8 @@ static func apply(c: Campaign, fx: Dictionary, a: CampaignArmy, reg := "") -> St
 				said.append("The purse %s %d,000 guilders." % ["gains" if v > 0 else "loses", absi(v)])
 			"hessians", "british", "truth":
 				said.append(Events1747.apply(c, k, v))
+			"accord", "king", "king_word":
+				said.append(Events1757.apply(c, k, v))
 			"credit":
 				c.purse.credit = clampf(c.purse.credit + v, 0.0, 100.0)
 				said.append("Your credit in Frankfurt %s." % ("rises" if v > 0 else "falls"))

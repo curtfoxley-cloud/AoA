@@ -3,7 +3,8 @@ extends RefCounted
 ## The wars that can be fought on a campaign map, and everything that differs between them.
 ##
 ## Only one war is on the table at a time. Campaign.begin() and Campaign.from_dict() call Campaign.use(), which puts it there.
-## Side 0 is always France. Side 1 is Austria in 1809, and the Dutch Republic with its allies in 1747.
+## Side 0 is France in 1809 and 1747, and the coalition against Prussia in 1757.
+## Side 1 is Austria in 1809, the Dutch Republic with its allies in 1747, and Prussia in 1757.
 ##
 ## towns   at: longitude and latitude. side: the owner at the start, or 2 for a neutral place that nobody may enter.
 ##         worth: how much the town matters to its owner's will to fight. depot: supply starts here.
@@ -13,6 +14,7 @@ extends RefCounted
 ## prize   the town of side 1 that decides the war at its end, and the towns France must not lose
 ## heart   towns each side must not lose, for the computer
 ## steady  share of a loss of will that counts, if the player leads side 1
+## swap    side 1 wears blue and side 0 gold
 ## end     what the last day of the war is called
 
 const NEUTRAL := 2
@@ -21,7 +23,7 @@ const LIST := {
 	"1809": {
 		"title": "The campaign of 1809", "year": 1809, "start": [4, 10], "weeks": 16, "end": "the truce",
 		"land": ["France", "Austria"], "of": ["French", "Austrian", "Neutral"], "men": ["French", "Austrians"], "capital": ["Paris", "Vienna"],
-		"prize": "vienna", "dear": ["ulm", "milan"], "heart": [["ulm", "milan"], ["vienna"]], "steady": [0.45, 0.75], "first": "augsburg",
+		"prize": "vienna", "temper": ["france", "austria"], "dear": ["ulm", "milan"], "heart": [["ulm", "milan"], ["vienna"]], "steady": [0.45, 0.75], "first": "augsburg",
 		"map": {"art": "campaign", "mid": Vector2(13.55, 47.369), "scale": 158.0, "squeeze": 0.6782},
 		"nations": [
 			{"name": "Napoleon", "boons": {"march": 1.03}, "draft": 0.90,
@@ -70,7 +72,7 @@ const LIST := {
 	"1747": {
 		"title": "The Dutch war of 1747", "year": 1747, "start": [4, 17], "weeks": 22, "end": "winter quarters",
 		"land": ["France", "The Republic", "Hesse-Kassel"], "of": ["French", "Allied", "Neutral"], "men": ["French", "allies"], "capital": ["Paris", "The Hague"],
-		"prize": "maastricht", "dear": ["antwerp", "brussels"], "heart": [["brussels", "antwerp"], ["maastricht", "bergen"]], "steady": [0.60, 0.80], "first": "breda",
+		"prize": "maastricht", "temper": ["", "republic"], "dear": ["antwerp", "brussels"], "heart": [["brussels", "antwerp"], ["maastricht", "bergen"]], "steady": [0.60, 0.80], "first": "breda",
 		"map": {"art": "low_countries", "mid": Vector2(4.24, 51.04), "scale": 330.0, "squeeze": 0.6288},
 		"nations": [
 			{"name": "King Louis XV", "boons": {"march": 1.02}, "draft": 1.0,
@@ -115,12 +117,69 @@ const LIST := {
 			["denbosch", "breda"], ["breda", "bergen"], ["breda", "rotterdam"], ["rotterdam", "nijmegen"], ["venlo", "kassel"], ["aachen", "frankfurt"],
 		],
 	},
+	"1757": {
+		"title": "The war of 1757", "year": 1757, "start": [4, 18], "weeks": 28, "end": "winter quarters",
+		"land": ["The coalition", "Prussia"], "of": ["Allied", "Prussian", "Neutral"], "men": ["allies", "Prussians"], "capital": ["Vienna", "Berlin"],
+		"prize": "dresden", "dear": ["prague"], "heart": [["prague"], ["dresden", "breslau", "berlin"]], "steady": [0.60, 0.70], "first": "dresden", "swap": true, "temper": ["concert", "prussia"],
+		"map": {"art": "bohemia", "mid": Vector2(14.05, 50.99), "scale": 186.0, "squeeze": 0.6295},
+		"nations": [
+			{"name": "Empress Maria Theresa", "boons": {"nerve": 0.98}, "draft": 1.12,
+				"text": "She wants Silesia back, and her soldiers know it. Losses shake them a little less. Her new cantons send more recruits. Four courts must agree on every plan."},
+			{"name": "King Frederick II", "boons": {"march": 1.04}, "draft": 0.88,
+				"text": "He answers to nobody and decides at once. Prussian regiments march faster. A state of four million feeds an army made for ten, so recruits are few."},
+		],
+		"towns": {
+			"berlin": {"name": "Berlin", "at": Vector2(13.40, 52.52), "side": 1, "worth": 16, "depot": true, "region": "brandenburg"},
+			"magdeburg": {"name": "Magdeburg", "at": Vector2(11.63, 52.12), "side": 1, "worth": 8, "depot": true, "region": "brandenburg"},
+			"wittenberg": {"name": "Wittenberg", "at": Vector2(12.65, 51.87), "side": 1, "worth": 3, "region": "brandenburg"},
+			"oder": {"name": "Frankfurt an der Oder", "at": Vector2(14.55, 52.34), "side": 1, "worth": 4, "region": "brandenburg"},
+			"torgau": {"name": "Torgau", "at": Vector2(13.00, 51.56), "side": 1, "worth": 4, "region": "brandenburg"},
+			"halle": {"name": "Halle", "at": Vector2(11.97, 51.48), "side": 1, "worth": 4, "region": "saxony"},
+			"leipzig": {"name": "Leipzig", "at": Vector2(12.37, 51.34), "side": 1, "worth": 7, "region": "saxony"},
+			"naumburg": {"name": "Naumburg", "at": Vector2(11.81, 51.15), "side": 1, "worth": 2, "region": "saxony"},
+			"dresden": {"name": "Dresden", "at": Vector2(13.74, 51.05), "side": 1, "worth": 16, "depot": true, "region": "saxony"},
+			"chemnitz": {"name": "Chemnitz", "at": Vector2(12.92, 50.83), "side": 1, "worth": 3, "region": "saxony"},
+			"bautzen": {"name": "Bautzen", "at": Vector2(14.42, 51.18), "side": 1, "worth": 3, "region": "saxony"},
+			"gorlitz": {"name": "Görlitz", "at": Vector2(14.99, 51.15), "side": 1, "worth": 4, "region": "saxony"},
+			"sagan": {"name": "Sagan", "at": Vector2(15.32, 51.61), "side": 1, "worth": 2, "region": "brandenburg"},
+			"glogau": {"name": "Glogau", "at": Vector2(16.09, 51.66), "side": 1, "worth": 5, "region": "silesia"},
+			"liegnitz": {"name": "Liegnitz", "at": Vector2(16.16, 51.21), "side": 1, "worth": 4, "region": "silesia"},
+			"schweidnitz": {"name": "Schweidnitz", "at": Vector2(16.49, 50.84), "side": 1, "worth": 7, "depot": true, "region": "silesia"},
+			"breslau": {"name": "Breslau", "at": Vector2(17.03, 51.11), "side": 1, "label": "up", "worth": 13, "depot": true, "region": "silesia"},
+			"neisse": {"name": "Neisse", "at": Vector2(17.33, 50.47), "side": 1, "worth": 5, "region": "silesia"},
+			"glatz": {"name": "Glatz", "at": Vector2(16.65, 50.44), "side": 1, "worth": 3, "region": "silesia"},
+			"eisenach": {"name": "Eisenach", "at": Vector2(10.32, 50.98), "side": 0, "worth": 3, "depot": true, "region": "saxony"},
+			"erfurt": {"name": "Erfurt", "at": Vector2(11.03, 50.98), "side": 0, "worth": 5, "region": "saxony"},
+			"bamberg": {"name": "Bamberg", "at": Vector2(10.89, 49.89), "side": 0, "worth": 5, "depot": true, "region": "saxony"},
+			"hof": {"name": "Hof", "at": Vector2(11.92, 50.32), "side": 0, "worth": 2, "region": "saxony"},
+			"eger": {"name": "Eger", "at": Vector2(12.37, 50.08), "side": 0, "worth": 4, "region": "bohemia"},
+			"pilsen": {"name": "Pilsen", "at": Vector2(13.38, 49.75), "side": 0, "worth": 4, "region": "bohemia"},
+			"prague": {"name": "Prague", "at": Vector2(14.42, 50.08), "side": 0, "worth": 20, "depot": true, "region": "bohemia"},
+			"leitmeritz": {"name": "Leitmeritz", "at": Vector2(14.13, 50.53), "side": 0, "worth": 3, "region": "bohemia"},
+			"reichenberg": {"name": "Reichenberg", "at": Vector2(15.06, 50.77), "side": 0, "worth": 3, "region": "bohemia"},
+			"jungbunzlau": {"name": "Jungbunzlau", "at": Vector2(14.91, 50.42), "side": 0, "worth": 3, "region": "bohemia"},
+			"kolin": {"name": "Kolin", "at": Vector2(15.20, 50.03), "side": 0, "worth": 4, "region": "bohemia"},
+			"koniggratz": {"name": "Königgrätz", "at": Vector2(15.83, 50.21), "side": 0, "worth": 6, "depot": true, "region": "bohemia"},
+			"olmutz": {"name": "Olmütz", "at": Vector2(17.25, 49.59), "side": 0, "worth": 8, "depot": true, "region": "bohemia"},
+		},
+		"roads": [
+			["berlin", "magdeburg"], ["berlin", "wittenberg"], ["berlin", "oder"], ["berlin", "torgau"], ["magdeburg", "halle"], ["magdeburg", "wittenberg"], ["wittenberg", "halle"], ["wittenberg", "torgau"],
+			["torgau", "leipzig"], ["torgau", "dresden"], ["halle", "leipzig"], ["halle", "naumburg"], ["halle", "erfurt"], ["leipzig", "naumburg"], ["leipzig", "chemnitz"], ["leipzig", "dresden"],
+			["naumburg", "erfurt"], ["naumburg", "hof"], ["dresden", "chemnitz"], ["dresden", "bautzen"], ["dresden", "leitmeritz"], ["chemnitz", "hof"], ["chemnitz", "eger"], ["bautzen", "gorlitz"],
+			["gorlitz", "sagan"], ["gorlitz", "liegnitz"], ["gorlitz", "reichenberg"], ["bautzen", "sagan"], ["sagan", "oder"], ["sagan", "glogau"], ["oder", "glogau"], ["glogau", "liegnitz"],
+			["glogau", "breslau"], ["liegnitz", "breslau"], ["liegnitz", "schweidnitz"], ["schweidnitz", "breslau"], ["schweidnitz", "glatz"], ["schweidnitz", "koniggratz"], ["breslau", "neisse"], ["neisse", "glatz"],
+			["neisse", "olmutz"], ["glatz", "koniggratz"], ["glatz", "olmutz"], ["eisenach", "erfurt"], ["eisenach", "bamberg"], ["bamberg", "hof"], ["erfurt", "hof"], ["bamberg", "eger"],
+			["hof", "eger"], ["eger", "pilsen"], ["eger", "leitmeritz"], ["pilsen", "prague"], ["prague", "leitmeritz"], ["prague", "jungbunzlau"], ["prague", "kolin"],
+			["leitmeritz", "jungbunzlau"], ["reichenberg", "jungbunzlau"], ["jungbunzlau", "kolin"], ["jungbunzlau", "koniggratz"], ["kolin", "koniggratz"], ["kolin", "olmutz"], ["koniggratz", "olmutz"],
+		],
+	},
 }
 
 static var id := "1809"
 static var now: Dictionary = LIST["1809"]
 
 
-## Whether a reform, an event or a page belongs to the war on the table. Entries without a "war" belong to 1809.
+## Whether a reform, an event or a page belongs to the war on the table. Entries without a "war" belong to 1809. A list names several wars.
 static func fits(entry: Dictionary) -> bool:
-	return entry.get("war", "1809") == id
+	var war = entry.get("war", "1809")
+	return id in war if war is Array else war == id

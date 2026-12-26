@@ -118,6 +118,10 @@ func _lay(art: String) -> void:
 	_plate.texture = load(Style.art(art + "_map"))
 	_press.size = _plate.texture.get_size()
 	_wash.set_shader_parameter("land", load(Style.art(art + "_land")))
+	var tints := [Vector3(0.62, 0.74, 0.96), Vector3(1.0, 0.80, 0.46), Vector3(0.86, 0.85, 0.80)]
+	if Wars.now.get("swap", false):
+		tints = [tints[1], tints[0], tints[2]]
+	_wash.set_shader_parameter("wash", tints)
 
 
 func _color() -> void:
@@ -845,8 +849,20 @@ func _figures(i: int, k: float) -> void:
 	var bar := Rect2(p + Vector2(-26, 5) * k, Vector2(52, 6) * k)
 	draw_rect(bar, Palette.INK)
 	draw_rect(Rect2(bar.position + Vector2.ONE, Vector2((bar.size.x - 2.0) * minf(1.0, a.strength()), bar.size.y - 2.0)), Palette.side(a.side).lightened(0.15))
+	if i == c.king:
+		_crown(foot - Vector2(0, 62) * k, k)
 	if a.hungry > 0 and c.leads(a):
 		_badge(p + Vector2(-32, -40) * k, "!", Palette.BAD)
+
+
+## A crown over the flag marks the army King Frederick rides with.
+func _crown(p: Vector2, k: float) -> void:
+	var s := PackedVector2Array([Vector2(-10, 0), Vector2(-12, -11), Vector2(-5, -5), Vector2(0, -14), Vector2(5, -5), Vector2(12, -11), Vector2(10, 0)])
+	for i in s.size():
+		s[i] = p + s[i] * k
+	draw_colored_polygon(s, Color("e2b33c"))
+	s.append(s[0])
+	draw_polyline(s, Palette.INK, 1.8 * k, true)
 
 
 ## The small flag of a German division, over the same cloth as the others.
@@ -1091,7 +1107,10 @@ func _panel() -> void:
 			var ok: bool = fed.has(spot) or (c.owner[spot] != c.player and fed.has(a.at) and fed[a.at][0] < c.reach(c.player))
 			lines.append(["Wagons can follow" if ok else "No wagons can reach it", 18, Palette.GOOD if ok else Palette.BAD])
 			if how == 2:
-				lines.append(["Forced march: %d men in 100 fall out" % roundi(c.stragglers(c.player) * 100.0), 18, Palette.WARN])
+				if Temper.inner(c, a, spot):
+					lines.append(["Second march on inner lines: no losses", 18, Palette.GOOD])
+				else:
+					lines.append(["Forced march: %d men in 100 fall out" % roundi(c.stragglers(c.player) * 100.0), 18, Palette.WARN])
 	if a and a.at == spot and there == a:
 		_threats(lines, a, spot)
 	elif a == null or c.can_march(a, spot) == 0:

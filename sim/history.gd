@@ -9,11 +9,17 @@ extends RefCounted
 
 ## The page of the war on the table.
 static func war() -> Dictionary:
-	return History1747.CAMPAIGN if Wars.id == "1747" else CAMPAIGN
+	match Wars.id:
+		"1747": return History1747.CAMPAIGN
+		"1757": return History1757.CAMPAIGN
+	return CAMPAIGN
 
 
 static func place(t: String) -> Dictionary:
-	return History1747.PLACES[t] if Wars.id == "1747" else PLACES[t]
+	match Wars.id:
+		"1747": return History1747.PLACES[t]
+		"1757": return History1757.PLACES[t]
+	return PLACES[t]
 
 
 const CAMPAIGN := {

@@ -69,6 +69,25 @@ def tree(kind, seed):
                 q = w * r.uniform(.72, 1.05)
                 blobs += [((np.cos(a) * q, h - q * .20, np.sin(a) * q), .07 + .07 * w), ((np.cos(a) * q * .5, h, np.sin(a) * q * .5), .07 + .13 * w)]
         col = ['5a6b48', '52634a'][seed % 2]
+    elif kind == 'pine':
+        # The pine of the sandy Mark: a long bare trunk, red above, with a flat ragged crown.
+        lean = r.uniform(-.12, .12); m.tube([(0, 0, 0), (lean * .4, 1.6, 0)], [0.14, 0.11], '5f4a3a'); m.tube([(lean * .4, 1.6, 0), (lean, 3.5, 0)], [0.11, 0.06], '96603f')
+        blobs = []; col = ['56683f', '5d6e45'][seed % 2]
+        for _ in range(7):
+            a = r.uniform(0, 6.28); h = r.uniform(2.6, 4.0); q = r.uniform(.25, .85) * (1 if h < 3.6 else .5); c = V(lean + np.cos(a) * q, h, np.sin(a) * q)
+            m.tube([(lean, h - .35, 0), c], [0.04, 0.02], '7a5640', smooth=False)
+            blobs += [(c + r.normal(size=3) * (.24, .06, .24), r.uniform(.15, .26)) for _ in range(6)]
+    elif kind == 'birch':
+        m.tube([(0, 0, 0), (.06, 1.6, 0), (0, 3.6, 0)], [0.09, 0.07, 0.025], 'd9d2c0')
+        for h in (.4, .9, 1.3, 1.9): m.box((.05, h, .05), (.14, .05, .14), '3a332d')
+        blobs = []; col = '86965a'
+        for _ in range(34):
+            h = r.uniform(0, 1); a = r.uniform(0, 6.28); w = .62 * np.sin(np.pi * (.15 + h * .8)) * r.uniform(.5, 1.0); blobs.append(((np.cos(a) * w, 1.5 + h * 2.5 - w * .25, np.sin(a) * w), r.uniform(.12, .21)))
+    elif kind == 'plum':
+        # The orchards along Bohemian roads: short, round and a little crooked.
+        m.tube([(0, 0, 0), (.08, .5, 0), (0, 1.0, .03)], [0.11, 0.08, 0.07], '5f4b3d')
+        for a in (0.4, 2.5, 4.6): m.tube([(0, .9, 0), (np.cos(a) * .4, 1.4, np.sin(a) * .4)], [0.05, 0.03], '5f4b3d', smooth=False)
+        blobs = [(V3(r, .75) * (1, .62, 1) + (0, 1.62, 0), r.uniform(.17, .30)) for _ in range(32)]; col = ['6d8048', '76854a'][seed % 2]
     elif kind == 'bare':
         # An oak or beech before the leaves open: a trunk, forks and fine twigs.
         blobs = []; col = '7a6a50'
@@ -170,6 +189,21 @@ def flag_design(side):
             for i, ch in enumerate(row):
                 if ch == '#': a[6 + j, 7 + i] = rgb('f4efe0')
                 if ch == 'c': a[6 + j, 7 + i] = rgb('d9b246')
+    elif side == 'pr':               # white, with a black eagle and black wedges from the corners
+        a[:] = rgb('f4efe0'); u, v = np.abs(x - c), np.abs(y - c)
+        a[(np.abs(u - v) < np.maximum(0, (u + v - 12) * .16)) & (u + v > 12)] = rgb('2b2a30')
+        a[u ** 2 + v ** 2 < 92] = rgb('d9b246'); a[u ** 2 + v ** 2 < 78] = rgb('f4efe0')
+        bird = [".......##.......", "......####......", "#......##......#", "##....####....##", "####.######.####", "################", ".##############.", "..############..", "....########....", ".....######.....", "....#.####.#....", "......####......", ".....##..##....."]
+        for j, row in enumerate(bird):
+            for i, ch in enumerate(row):
+                if ch == '#': a[8 + j, 7 + i] = rgb('2b2a30')
+    elif side == 're':               # white, with the double eagle of the Empire and a border of red and blue
+        a[:] = rgb('f4efe0'); e = np.minimum(np.minimum(x, y), np.minimum(n - 1 - x, n - 1 - y)); w = ((x + y) // 4) % 2
+        a[(e < 3) & (w == 0)] = rgb('a83a32'); a[(e < 3) & (w == 1)] = rgb('4f6fa0')
+        bird = ["...##......##...", "....##....##....", "#....##..##....#", "##....####....##", "####.######.####", "################", ".##############.", "..####cccc####..", "....##cccc##....", ".....######.....", "....#.####.#....", "......####......", ".....##..##....."]
+        for j, row in enumerate(bird):
+            for i, ch in enumerate(row):
+                if ch != '.': a[8 + j, 7 + i] = rgb('2b2a30' if ch == '#' else 'd9b246')
     elif side == 'gb':               # the crosses of England and Scotland, as before 1801
         a[:] = rgb('34486f'); a[(np.abs(x - y) < 2.6) | (np.abs(x + y - n + 1) < 2.6)] = rgb('f4efe0')
         a[(np.abs(x - c) < 5) | (np.abs(y - c) < 5)] = rgb('f4efe0'); a[(np.abs(x - c) < 3) | (np.abs(y - c) < 3)] = rgb('b03a32')
@@ -193,7 +227,9 @@ TREES = dict(
     danube=[('oak', 1), ('oak', 2), ('oak', 3), ('oak', 8), ('poplar', 4), ('poplar', 5), ('bush', 6), ('bush', 7)],
     veneto=[('mulberry', 1), ('oak', 2), ('mulberry', 3), ('poplar', 8), ('cypress', 4), ('poplar', 5), ('bush', 6), ('mulberry', 7)],
     bavaria=[('spruce', 1), ('spruce', 2), ('spruce', 3), ('bare', 8), ('bare', 4), ('bare', 5), ('bare', 6), ('spruce', 7)],
-    flanders=[('oak', 11), ('poplar', 12), ('poplar', 13), ('oak', 14), ('poplar', 15), ('poplar', 16), ('bush', 17), ('bush', 18)])
+    flanders=[('oak', 11), ('poplar', 12), ('poplar', 13), ('oak', 14), ('poplar', 15), ('poplar', 16), ('bush', 17), ('bush', 18)],
+    brandenburg=[('pine', 21), ('pine', 22), ('pine', 23), ('birch', 24), ('birch', 25), ('poplar', 26), ('bush', 27), ('birch', 28)],
+    bohemia=[('oak', 31), ('spruce', 32), ('oak', 33), ('oak', 38), ('plum', 34), ('plum', 35), ('bush', 36), ('plum', 37)])
 
 
 def trees(region):
@@ -203,7 +239,7 @@ def trees(region):
 
 def flags():
     out = []
-    for side in ('fr', 'au', 'ba', 'wu', 'sa', 'fo', 'nl', 'hk', 'gb', 'ao', 'ff'):
+    for side in ('fr', 'au', 'ba', 'wu', 'sa', 'fo', 'nl', 'hk', 'gb', 'ao', 'ff', 'pr', 're'):
         big = Image.fromarray(flag_design(side).astype(np.uint8)).resize((240, 240), 0).filter(ImageFilter.ModeFilter(9)).filter(ImageFilter.GaussianBlur(1.2))
         d = np.array(big).astype(float); row = []
         d = d * .8 + np.array([246, 236, 209]) * .2
@@ -232,7 +268,9 @@ PLANTS = dict(
     danube=dict(grass=['6f7f4d', '8d9a63', '55603f'], wheat=['a98a52', 'c2a56a', '86693f'], bloom=['#e7d9a0', '#cf5a45', '#e5b83f'], tall=1.0),
     veneto=dict(grass=['788a45', '95a054', '5c6b38'], wheat=['8a9a4c', 'a5ad5c', '6b7a3c'], bloom=['#d9483a', '#d9483a', '#ece2c0'], tall=1.1),
     bavaria=dict(grass=['93855c', 'a89a6c', '716845'], wheat=['6f8350', '86965c', '596a42'], bloom=['#a89a6c', '#93855c', '#c8b98a'], tall=.62),
-    flanders=dict(grass=['647a49', '7f945a', '4b5f3a'], wheat=['93905a', 'ada56a', '726f42'], bloom=['#e6dfc6', '#6f86b0', '#d9b246'], tall=.95))
+    flanders=dict(grass=['647a49', '7f945a', '4b5f3a'], wheat=['93905a', 'ada56a', '726f42'], bloom=['#e6dfc6', '#6f86b0', '#d9b246'], tall=.95),
+    brandenburg=dict(grass=['8b8a5e', 'a39c70', '6d7048'], wheat=['b09c62', 'c6b27c', '8a784a'], bloom=['#9a7f9c', '#cfc49a', '#8f7392'], tall=.85),
+    bohemia=dict(grass=['6d7e49', '87955c', '546239'], wheat=['b08d4e', 'c5a566', '876a3c'], bloom=['#e9e2cc', '#c9583f', '#7f93b8'], tall=1.05))
 
 
 def vine():
@@ -264,7 +302,7 @@ def tufts(region):
             if i in (3, 4) and b % 2 == 0:
                 s = n // 34; d.ellipse([x + bend - s, n - h - s, x + bend + s, n - h + s], fill=kit['bloom'][(b // 2 + i) % 3])
         out.append(bleed(np.array(im.resize((px, px), Image.LANCZOS))))
-    out.append(bleed(vine() if region == 'veneto' else tree('bush', 6).render(0.3, px, 34, 6, leafy=region in ('danube', 'flanders'))))
+    out.append(bleed(vine() if region == 'veneto' else tree('bush', 6).render(0.3, px, 34, 6, leafy=region in ('danube', 'flanders', 'bohemia'))))
     return np.concatenate(out, 1)
 
 
@@ -272,7 +310,9 @@ HOUSES = dict(
     danube=dict(),
     veneto=dict(wall='e6cfa2', stone='cdbb94', roof='b9704c', shut='6f7f5c', door='84603f', frame=False),
     bavaria=dict(wall='e2dac6', beam='3a2b24', stone='b9b2a0', roof='77685a', shut='6a5a48', door='6f5239', shingle=True),
-    flanders=dict(wall='b98268', beam='8a5a48', stone='cfc4a8', roof='8d5a4a', shut='4c7350', door='5a4030', frame=False))
+    flanders=dict(wall='b98268', beam='8a5a48', stone='cfc4a8', roof='8d5a4a', shut='4c7350', door='5a4030', frame=False),
+    brandenburg=dict(wall='c59a7c', beam='4a382e', stone='b7ac94', roof='a0604a', shut='5b7276', door='5f4636'),
+    bohemia=dict(wall='e4c98c', stone='c9bb98', roof='7a6350', shut='8a4a3a', door='6a4c34', frame=False))
 
 
 def house(region):

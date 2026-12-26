@@ -54,14 +54,26 @@ func raise_austrian(general_id: String, field: String, size: float, colonels := 
 
 ## An army of the war of 1747, from Army1747.
 func raise_1747(id: String) -> void:
-	var g: Dictionary = Army1747.LIST[id]
+	_raise_from(id, Army1747.LIST[id], Army1747.SIZE)
+
+
+## An army of the war of 1757, from Army1757.
+func raise_1757(id: String) -> void:
+	var g: Dictionary = Army1757.LIST[id]
+	_raise_from(id, g, Army1757.SIZE)
+	if g.has("late"):
+		arrives = true
+		away = g.late
+
+
+func _raise_from(id: String, g: Dictionary, size: Array) -> void:
 	house = g.house
 	state = g.get("state", "fo")
 	general = {"id": id, "name": g.name, "text": g.text, "traits": [[g.trait[0], g.trait[1], g.boons]], "horse_boons": {}}
 	recruits = g.recruits
 	for m in g.men:
 		_raise(m[0], m[1], m[2], m[3])
-		regiments[-1].full = int(regiments[-1].full * Army1747.SIZE[g.side])
+		regiments[-1].full = int(regiments[-1].full * size[g.side] * (m[4] if m.size() > 4 else 1.0))
 		regiments[-1].men = regiments[-1].full
 		if g.side == 0:
 			regiments[-1].colonel = {}

@@ -20,7 +20,7 @@ const DRAFT := 3.4            # recruits a week for each point of worth held
 const STRAGGLERS := 0.04      # men lost on a forced march
 const TOWN_WILL := 0.7       # will lost for each point of worth when a town falls
 const STEEP := 6.0            # how fast an edge in strength turns into a sure win. Set from tools/campaign_odds.gd.
-const SKILL := {"1809": [1.20, 1.0], "1747": [1.10, 1.0]}     # Men for men, the French win more test battles. See tools/campaign_odds.gd.
+const SKILL := {"1809": [1.20, 1.0], "1747": [1.10, 1.0], "1757": [1.0, 1.15]}     # Men for men, the French win more test battles. See tools/campaign_odds.gd.
                                # The lower number keeps the war even, and the odds on the map a little cautious for France.
 const ARRIVES := {"will": 10.0, "recruits": 900}     # what Napoleon brings in the second week, if the player leads Austria
 const TRUCE := 40.0           # Austria gives in at the truce if its will is below this
@@ -65,6 +65,7 @@ var night := false            # French forced marches cost nothing this week
 var kassel := {}              # the war chest and contracts of Hesse-Kassel. See Landgrave. Empty unless the player leads it.
 var bank := {}                # the chest, loans and wagon trains of Frankfurt. See Banker. Empty unless the player leads it.
 var purse := {}               # money, hired regiments and loans. See Purse. Empty in 1809.
+var king := -1                # the army King Frederick rides with, or -1. See Temper.
 var courts := {}              # the German courts. See Courts. Empty in a campaign without them.
 var rng := RandomNumberGenerator.new()
 
@@ -113,6 +114,28 @@ static func begin_1747(campaign_seed: int) -> Campaign:
 		c._place(a, l.side, l.title, l.at)
 	Purse.begin(c)
 	Temper.begin(c)
+	return c
+
+
+## The war of 1757. The player leads Prussia. The computer leads Austria, France and the Empire.
+static func begin_1757(campaign_seed: int) -> Campaign:
+	use("1757")
+	var c := Campaign.new()
+	c.rng.seed = campaign_seed
+	c.player = 1
+	c._lay_out()
+	for id in Army1757.LIST:
+		var l: Dictionary = Army1757.LIST[id]
+		var a := CampaignArmy.new()
+		a.rng.seed = c.rng.randi()
+		a.raise_1757(id)
+		c._place(a, l.side, l.title, l.at)
+		if a.arrives:
+			a.at = ""
+		if id == "king":
+			c.king = c.armies.size() - 1
+	Temper.begin(c)
+	Temper.share(c)
 	return c
 
 
@@ -310,11 +333,11 @@ func home() -> String:
 
 func date(of_week := -1) -> String:
 	var d: int = Wars.now.start[1] + (of_week if of_week >= 0 else week) * 7
-	for m in [["April", 30], ["May", 31], ["June", 30], ["July", 31], ["August", 31]]:
+	for m in [["April", 30], ["May", 31], ["June", 30], ["July", 31], ["August", 31], ["September", 30], ["October", 31]]:
 		if d <= m[1]:
 			return "%d %s %d" % [d, m[0], Wars.now.year]
 		d -= m[1]
-	return "%d September %d" % [d, Wars.now.year]
+	return "%d November %d" % [d, Wars.now.year]
 
 
 func month() -> String:
@@ -392,6 +415,8 @@ func can_march(a: CampaignArmy, to: String) -> int:
 		return 0
 	if a.side == 0 and flooded.has(to):
 		return 0
+	if Temper.sulks(self, a):
+		return 0
 	# When the wagons stand across the road, no Austrian corps marches twice.
 	if a.steps == 1 and Temper.has(self, "austria") == a.side and Temper.level(self, a.side) <= 0.0:
 		return 0
@@ -405,7 +430,7 @@ func _deed(side: int, key: String) -> float:
 
 ## Share of the men lost on a forced march.
 func stragglers(side: int) -> float:
-	return STRAGGLERS * (1.0 - _deed(side, "straggle"))
+	return STRAGGLERS * (1.0 - _deed(side, "straggle")) * (Temper.DESERT if Temper.has(self, "prussia") == side else 1.0)
 
 
 ## Marches one road. Returns "" if it cannot, "moved", or "battle" if an enemy army stands there.
@@ -414,7 +439,7 @@ func march(a: CampaignArmy, to: String) -> String:
 	if how == 0:
 		return ""
 	a.settle()
-	if how == 2 and not (night and a.side == 0):
+	if how == 2 and not (night and a.side == 0) and not Temper.inner(self, a, to):
 		a.tired = 2
 		a.thin(stragglers(a.side))
 	if how == 2:
@@ -568,7 +593,7 @@ func _settle_battle(winner: int, lost: Array, rows: Array) -> Dictionary:
 	_shake(1 - winner, -BATTLE_WILL - minf(8.0, lost[1 - winner] * 0.006))
 	shift_will(winner, 3.0 + _deed(winner, "glory"))
 	shaken[1 - winner] = 3
-	win.fight = {"week": week, "won": true, "holding": owner[Wars.now.prize] == 0, "stood": win == stood}
+	win.fight = {"week": week, "won": true, "foe": lose.state, "holding": owner[Wars.now.prize] == 0, "stood": win == stood}
 	lose.fight = {"week": week, "won": false}
 	win.wins += 1
 	Courts.after_battle(self, win, true)
@@ -650,7 +675,7 @@ func fall_back() -> String:
 	var at: String = pending.at
 	pending = {}
 	if Temper.has(self, "austria") != a.side:
-		a.thin(0.03)
+		a.thin(0.05 if Temper.has(self, "prussia") == a.side else 0.03)
 	a.at = to
 	a.dug = 0
 	win.steps = 2
@@ -749,7 +774,7 @@ func _feed(side: int) -> void:
 	for t in TOWNS:
 		if owner[t] == side:
 			held += TOWNS[t].worth
-	var share: int = roundi(held * DRAFT * NATIONS[side].draft * Reforms.state(decreed[side], "draft") * Temper.draft(self, side) / own_armies(side).size())
+	var share: int = roundi(held * DRAFT * NATIONS[side].draft * Reforms.state(decreed[side], "draft") * Temper.draft(self, side) / maxi(1, own_armies(side).filter(func(a): return not a.arrives).size()))
 	var draft := share
 	for a: CampaignArmy in mine:
 		share = draft if a.court == "" else Courts.recruits(self, a.court)
@@ -757,7 +782,7 @@ func _feed(side: int) -> void:
 			share = Landgrave.recruits(self)
 		if a.away > 0:
 			a.away -= 1
-			a.recruits += share * 2
+			a.recruits += 0 if a.arrives and Wars.id == "1757" else share * 2
 			if a.away == 0:
 				_return(a)
 		elif fed(a):
@@ -996,6 +1021,8 @@ func ending() -> String:
 func _outcome() -> String:
 	if Wars.id == "1747":
 		return Army1747.outcome(self)
+	if Wars.id == "1757":
+		return Army1757.outcome(self)
 	if player == 1:
 		return _outcome_austria()
 	if "peace" in seen:
@@ -1023,7 +1050,7 @@ func _tell(text: String, at: String) -> void:
 
 # --- Saving -----------------------------------------------------------------
 
-const KEEP := ["temper", "acted", "flooded", "drowned", "stirred", "hurried", "night", "lead", "kassel", "bank", "purse", "player", "chief", "week", "will", "owner", "depots", "cut", "pending", "queue", "foes_move", "event", "seen", "later", "story", "news", "decree", "decreed", "shaken", "coming", "deeds", "refused", "promises", "broken", "laurels", "letters", "courts"]
+const KEEP := ["king", "temper", "acted", "flooded", "drowned", "stirred", "hurried", "night", "lead", "kassel", "bank", "purse", "player", "chief", "week", "will", "owner", "depots", "cut", "pending", "queue", "foes_move", "event", "seen", "later", "story", "news", "decree", "decreed", "shaken", "coming", "deeds", "refused", "promises", "broken", "laurels", "letters", "courts"]
 
 
 func to_dict() -> Dictionary:
