@@ -49,9 +49,11 @@ func _make(seconds: float, f: Callable) -> AudioStreamWAV:
 
 ## distance in metres from the camera's focus. Far sounds are quieter.
 func play(clip: String, distance := 0.0) -> void:
+	if Settings.sounds == 0:
+		return
 	var p := _pool[_next]
 	_next = (_next + 1) % _pool.size()
 	p.stream = _clips[clip]
-	p.volume_db = -8.0 - distance * 0.022
+	p.volume_db = -8.0 - distance * 0.022 + linear_to_db(Settings.LOUD[Settings.sounds])
 	p.pitch_scale = randf_range(0.92, 1.08) if clip in ["volley", "cannon", "clash"] else 1.0
 	p.play()

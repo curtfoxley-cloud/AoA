@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/wu_light.png-0a9cf82716ddf3381d201aea524b11ec
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.88
+compress/lossy_quality=0.82
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

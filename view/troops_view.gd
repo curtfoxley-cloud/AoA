@@ -57,6 +57,16 @@ class Body:
 	var from_face := 0.0
 	var step := 0.0           # metres marched, to keep feet in time with the ground
 	var fresh := true
+	var held := 0.0           # battle time since the last update
+	var wait := 0             # frames since then
+	var men_were := -1
+	var still := false        # every man stands in his place
+
+
+const CALM_WAIT := 6          # frames between updates of a regiment that stands and does not fight
+const AWAY_WAIT := 10         # the same for a regiment outside the picture
+const FAR_WAIT := 2           # and for all of them, if the camera is high
+const FAR := 330.0
 
 
 func build(b: Battle, f: FieldView) -> void:
@@ -119,8 +129,37 @@ func seen(r: Regiment) -> bool:
 func update(dt: float, alpha: float) -> void:
 	_clock += dt
 	_smoke_mat.set_shader_parameter("now", _clock)
+	var cam := get_viewport().get_camera_3d()
+	var planes: Array[Plane] = cam.get_frustum() if cam else []
+	var far := cam != null and cam.global_position.y > FAR
 	for b: Body in _bodies:
-		_update_body(b, dt, alpha)
+		b.held += dt
+		b.wait += 1
+		var on := seen(b.r)
+		if b.men.figures.visible == on and not b.fresh:
+			# Nothing new to show: hidden, or the clock stands still.
+			if not on or b.held <= 0.0:
+				b.held = b.held if on else 0.0
+				continue
+			if b.wait < (AWAY_WAIT if _away(b.r, planes) else (CALM_WAIT if _calm(b) else (FAR_WAIT if far else 1))):
+				continue
+		_update_body(b, b.held, alpha)
+		b.held = 0.0
+		b.wait = 0
+
+
+## A regiment with nothing to show but a man who shifts his musket.
+func _calm(b: Body) -> bool:
+	var r := b.r
+	return b.still and r.speed < 0.05 and r.melee_with.is_empty() and not r.changing() and r.state != Regiment.State.ROUTING and battle.time - r.last_fired > 1.0 and r.men == b.men_were
+
+
+func _away(r: Regiment, planes: Array[Plane]) -> bool:
+	var p := field.at(r.pos)
+	for q in planes:
+		if q.distance_to(p) > 110.0:
+			return true
+	return false
 
 
 func _update_body(b: Body, dt: float, alpha: float) -> void:
@@ -155,6 +194,7 @@ func _update_body(b: Body, dt: float, alpha: float) -> void:
 		b.at.resize(n)
 		b.face.resize(n)
 		for i in n:
+			b.men.buf[i * Sprites.STRIDE + 7] = 0.0
 			b.at[i] = pos + right * b.slots[i].x + dir * b.slots[i].y
 			b.face[i] = facing
 		b.coat.resize(n)
@@ -167,6 +207,11 @@ func _update_body(b: Body, dt: float, alpha: float) -> void:
 	var reach := (r.speed * 1.5 + (9.0 if horse else 5.5)) * dt
 	var square := r.form == Formations.Form.SQUARE and not r.changing()
 	b.step += r.speed * dt
+	b.still = true
+	b.men_were = r.men
+	var ground := field.terrain
+	var buf := b.men.buf
+	var moving := r.speed > 0.5
 	for i in n:
 		var s := b.slots[i]
 		if routing:
@@ -181,16 +226,28 @@ func _update_body(b: Body, dt: float, alpha: float) -> void:
 		var f := facing
 		if dist > 0.01:
 			b.at[i] += to / dist * moved
+			if dist - moved > 0.05:
+				b.still = false
 		if dist > 2.5 and moved > 0.0:
 			f = to.angle()
 		elif square:
 			f = facing + (0.0 if absf(s.y) >= absf(s.x) else PI * 0.5 * signf(s.x)) + (PI if absf(s.y) >= absf(s.x) and s.y < 0.0 else 0.0)
 		b.face[i] = rotate_toward(b.face[i], f, 7.0 * dt)
 		var p := b.at[i]
-		var going := moved > 0.6 * dt and dt > 0.0 or r.speed > 0.5
-		Sprites.put(b.men.buf, i, Vector3(p.x, field.terrain.height(p), p.y), b.face[i],
-			_horse_frame(b, i, going, routing, fighting) if horse else _foot_frame(b, i, going, routing, fighting, square),
-			0.94 + 0.1 * absf(sin(i * 5.3)), b.coat[i])
+		var going := moved > 0.6 * dt and dt > 0.0 or moving
+		# The same as Sprites.put, written out here because it runs for every man.
+		var k := i * Sprites.STRIDE
+		buf[k] = 1.0
+		buf[k + 5] = 1.0
+		buf[k + 10] = 1.0
+		buf[k + 3] = p.x
+		if moved > 0.0 or buf[k + 7] == 0.0:
+			buf[k + 7] = ground.height(p)
+		buf[k + 11] = p.y
+		buf[k + 16] = b.face[i]
+		buf[k + 17] = _horse_frame(b, i, going, routing, fighting) if horse else _foot_frame(b, i, going, routing, fighting, square)
+		buf[k + 18] = 0.94 + 0.1 * absf(sin(i * 5.3))
+		buf[k + 19] = b.coat[i]
 	b.men.send(n)
 	if b.guns:
 		_update_guns(b, pos, dir, right, form, dt)
@@ -285,6 +342,8 @@ func _reseat(b: Body, pos: Vector2, facing: float) -> void:
 		face.append(b.face[men[i][1]])
 		coat.append(b.coat[men[i][1]])
 		slots.append(places[i])
+	for i in at.size():
+		b.men.buf[i * Sprites.STRIDE + 7] = 0.0
 	b.at = at
 	b.face = face
 	b.coat = coat
@@ -296,6 +355,7 @@ func _drop(b: Body, n: int) -> void:
 		var i := randi() % b.at.size()
 		var last := b.at.size() - 1
 		_corpse(b.r.uniform, b.at[i], b.coat[i])
+		b.men.buf[i * Sprites.STRIDE + 7] = 0.0      # another man takes this place
 		b.at[i] = b.at[last]
 		b.face[i] = b.face[last]
 		b.coat[i] = b.coat[last]

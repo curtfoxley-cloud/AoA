@@ -8,6 +8,6 @@ cp build/web/index.js build/web/index.audio.worklet.js build/web/index.audio.pos
 half=$(( $(wc -c < build/web/index.pck) / 6 * 3 ))
 head -c $half build/web/index.pck | base64 -w 0 > build/page/game-1.txt
 tail -c +$((half + 1)) build/web/index.pck | base64 -w 0 > build/page/game-2.txt
-split -n 2 -d -a 1 build/web/index.wasm build/page/part
-mv build/page/part0 build/page/engine-1.wasm && mv build/page/part1 build/page/engine-2.wasm
-sed -e "s/__WASM__/$(wc -c < build/web/index.wasm)/" -e "s/__PCK__/$(wc -c < build/web/index.pck)/" web/index.html > build/page/index.html
+gzip -9 -n -c build/web/index.wasm | base64 -w 0 > build/page/engine.txt
+mb=$(( $(cat build/page/*.txt | wc -c) / 1000000 ))
+sed -e "s/__MB__/$mb/" -e "s/__WASM__/$(wc -c < build/web/index.wasm)/" -e "s/__PCK__/$(wc -c < build/web/index.pck)/" web/index.html > build/page/index.html

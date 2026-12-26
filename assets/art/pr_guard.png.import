@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/pr_guard.png-f71576d5c1b374e8c07509d8f91f9572
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.88
+compress/lossy_quality=0.82
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

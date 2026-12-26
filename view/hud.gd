@@ -7,6 +7,7 @@ signal card(id: int)
 signal menu_choice(what: String)
 
 var on_map := false            # the campaign map covers the field
+var _choices: Container        # the buttons of the open menu
 var back_choice := ""          # what the back button chooses in the open menu
 
 var main: Node3D
@@ -208,13 +209,21 @@ func open_menu(title: String, lines: Array, choices: Array, table: Array = [], w
 				t.add_theme_font_size_override("font_size", 18)
 				g.add_child(t)
 		_menu_box.add_child(g)
-	var row: BoxContainer = VBoxContainer.new() if tall else HBoxContainer.new()
+	var row: Container = VBoxContainer.new() if tall else HBoxContainer.new()
+	if choices.size() > 6 and not tall:
+		row = GridContainer.new()          # too many for one line on a small screen
+		(row as GridContainer).columns = ceili(choices.size() / 2.0)
+		row.add_theme_constant_override("h_separation", 10)
+		row.add_theme_constant_override("v_separation", 10)
 	row.add_theme_constant_override("separation", 10)
 	_menu_box.add_child(row)
+	_choices = row
 	for c in choices:
 		var b := Button.new()
 		b.text = c[1]
+		b.set_meta("choice", c[0])
 		b.custom_minimum_size = Vector2(130, 50)
+		b.size_flags_horizontal = SIZE_EXPAND_FILL if row is GridContainer else SIZE_FILL
 		b.pressed.connect(func(): menu_choice.emit(c[0]))
 		_live(b)
 		row.add_child(b)
@@ -241,6 +250,13 @@ func open_menu(title: String, lines: Array, choices: Array, table: Array = [], w
 		await get_tree().create_timer(wait).timeout
 	if is_instance_valid(row) and row.is_inside_tree() and row.get_child_count() > 0:
 		(row.get_child(0) as Button).grab_focus.call_deferred()
+
+
+## Put the pick on one button of the open menu.
+func focus_choice(what: String) -> void:
+	for b in _choices.get_children():
+		if b.get_meta("choice") == what:
+			b.grab_focus.call_deferred()
 
 
 ## A page of history. It can be left with one press.
