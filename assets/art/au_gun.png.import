@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/au_gun.png-9a36c4bae58847c11157a2336fcf6f37.c
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.88
+compress/lossy_quality=0.82
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

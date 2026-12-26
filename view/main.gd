@@ -34,6 +34,8 @@ var troops: TroopsView
 var marks: MarksView
 var hud: Hud
 var sound: Sound
+var music: Music
+var pace: Pace
 var camera: Camera3D
 var env: Environment
 var sun: DirectionalLight3D
@@ -87,6 +89,13 @@ var _spoken := {}
 
 func _ready() -> void:
 	Controls.install()
+	Settings.read()
+	music = Music.new()
+	add_child(music)
+	pace = Pace.new()
+	add_child(pace)
+	pace.apply()
+	Engine.max_fps = 60          # a Steam Deck draws no more than it needs
 	_scenery()
 	hud = Hud.new()
 	var layer := CanvasLayer.new()
@@ -199,7 +208,7 @@ func _title() -> void:
 	campaign = null
 	Campaign.use("1809")      # the short war and the single battles belong to it
 	_show_map(false)
-	var c := [["campaign:new", "New campaign"], ["war:new", "Short war"], ["new", "Single battle"], ["help", "Controls"]]
+	var c := [["campaign:new", "New campaign"], ["war:new", "Short war"], ["new", "Single battle"], ["help", "Controls"], ["settings", "Sound and picture"]]
 	if SaveGame.exists():
 		c.push_front(["continue", "Continue battle"])
 	if SaveGame.exists(SaveGame.WAR_PATH):
@@ -211,6 +220,16 @@ func _title() -> void:
 	hud.open_menu("The Age of Armies", [
 		"In a campaign you lead a state across the map, week by week, and fight the battles. You can lead France or Austria in 1809, Prussia in 1757, or the Dutch Republic, Hesse-Kassel or Frankfurt in 1747. In the short war you lead one French division through five battles.",
 		"An army breaks when only 35% of its men are left in the fight. It breaks sooner if the enemy holds more key ground. Hold all of it for five minutes and you win."], c)
+
+
+## Each press moves one choice along. The menu opens again on the same button.
+func _settings(at := "") -> void:
+	var rows := [["set:music", "Music: " + Settings.LEVELS[Settings.music]], ["set:sounds", "Guns and signals: " + Settings.LEVELS[Settings.sounds]],
+		["set:picture", "Picture: " + Settings.PICTURE[Settings.picture]]]
+	var back := "campaign:map" if map.visible else ("pause" if _started and battle.winner < 0 else "title")
+	hud.open_menu("Sound and picture", ["Automatic draws the field with fewer points if your machine is slow. Letters and buttons stay sharp."], rows + [[back, "Back"]], [], 0.0, true)
+	hud.back_choice = back
+	hud.focus_choice(at)
 
 
 func _choose_field() -> void:
@@ -228,7 +247,7 @@ func _pause_menu() -> void:
 	paused = true
 	_autosave()
 	hud.open_menu("Battle paused", ["Your battle is saved."] if _started else [],
-		[["resume", "Resume"], ["help", "Controls"], ["war:leave", "Leave the field"] if war or campaign else ["new", "New battle"]] + ([["title", "Title"]] if war or campaign else []) + ([] if OS.has_feature("web") else [["quit", "Save and quit"]]))
+		[["resume", "Resume"], ["help", "Controls"], ["war:leave", "Leave the field"] if war or campaign else ["new", "New battle"], ["settings", "Sound and picture"]] + ([["title", "Title"]] if war or campaign else []) + ([] if OS.has_feature("web") else [["quit", "Save and quit"]]))
 
 
 func _menu_choice(what: String) -> void:
@@ -260,6 +279,15 @@ func _menu_choice(what: String) -> void:
 			var b := SaveGame.read()
 			_load_battle(b if b else Scenarios.start(Scenarios.DANUBE))
 			_begin()
+		"pause":
+			_pause_menu()
+		"settings":
+			_settings()
+		"set:music", "set:sounds", "set:picture":
+			Settings.turn(what.trim_prefix("set:"))
+			pace.apply()
+			sound.play("pick")
+			_settings(what)
 		"resume":
 			_begin()
 		"help":
@@ -598,7 +626,7 @@ func _map_wants(what: String) -> void:
 			_laurels()
 		"menu":
 			_save_campaign()
-			hud.open_menu("The campaign is saved", [], [["campaign:map", "Back to the map"], ["campaign:rules", "How the map works"], ["campaign:story", "Battles so far"], ["title", "Title"]] + ([] if OS.has_feature("web") else [["quit", "Quit"]]))
+			hud.open_menu("The campaign is saved", [], [["campaign:map", "Back to the map"], ["settings", "Sound and picture"], ["campaign:rules", "How the map works"], ["campaign:story", "Battles so far"], ["title", "Title"]] + ([] if OS.has_feature("web") else [["quit", "Quit"]]))
 			hud.back_choice = "campaign:map"
 		"fight":
 			_battle_menu()
@@ -1549,7 +1577,10 @@ func speed_now() -> int:
 
 
 func _process(dt: float) -> void:
+	if not map.visible:
+		pace.watch(dt)
 	dt = minf(dt, 0.1)
+	music.play("field" if _started and not map.visible and battle.winner < 0 else Music.of(campaign))
 	if map.visible:
 		map.update(dt)
 		hud.refresh()
@@ -2098,7 +2129,7 @@ func _input(e: InputEvent) -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	if hud.menu_open():
-		if (e.is_action_pressed("back") or e.is_action_pressed("menu")) and _started:
+		if (e.is_action_pressed("back") or e.is_action_pressed("menu")) and _started and hud.back_choice == "":
 			hud.close_menu()
 		elif hud.back_choice != "" and (e.is_action_pressed("back") or e.is_action_pressed("menu")):
 			sound.play("drop")

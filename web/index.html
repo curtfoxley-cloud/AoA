@@ -19,37 +19,57 @@ progress{width:min(420px,80vw);height:10px;margin:auto;accent-color:#d59a1c}
 </head>
 <body>
 <canvas id="canvas" tabindex="0">This browser cannot show the game.</canvas>
-<div id="load"><h1>The Age of Armies</h1><progress id="bar" max="1" value="0"></progress><p id="note">Loading 78 MB. The first load takes a while.</p></div>
+<div id="load"><h1>The Age of Armies</h1><progress id="bar" max="1" value="0"></progress><p id="note">Loading __MB__ MB. The first load takes a while.</p></div>
 <div id="turn">Turn your phone sideways to play.</div>
 <script>
 {
-  // The engine is one 38 MB file. It is stored in two parts, because the host limits file size.
-  // This hands the engine loader a single stream made from both.
+  // The engine is one 38 MB file. It travels packed, as base64 text, a type that every host serves.
+  // The game data travels as text too, in two parts, because the host limits file size.
   const real = window.fetch.bind(window);
+  const bytes = p => real(p).then(async r => {
+    if (!r.ok) throw new Error(p + ': ' + r.status);
+    return Uint8Array.from(atob((await r.text()).trim()), c => c.charCodeAt(0));
+  });
   window.fetch = (url, opts) => {
-    // The game data travels as base64 text, a type that every host serves. It comes in two parts as well.
-    if (String(url.url || url).endsWith('game.pck')) return Promise.all(['game-1.txt', 'game-2.txt'].map(p => real(p).then(async r => {
-      if (!r.ok) throw new Error(p + ': ' + r.status);
-      return Uint8Array.from(atob((await r.text()).trim()), c => c.charCodeAt(0));
-    }))).then(parts => new Response(new Blob(parts)));
-    if (!String(url.url || url).endsWith('index.wasm')) return real(url, opts);
-    const parts = ['engine-1.wasm', 'engine-2.wasm'].map(p => real(p).then(r => {
-      if (!r.ok) throw new Error(p + ': ' + r.status);
-      return r;
-    }));
-    const body = new ReadableStream({
-      async start(out) {
-        try {
-          for (const p of parts) {
-            const read = (await p).body.getReader();
-            for (let c; !(c = await read.read()).done;) out.enqueue(c.value);
-          }
-          out.close();
-        } catch (e) { out.error(e); }
-      }
-    });
-    return Promise.resolve(new Response(body, {headers: {'Content-Type': 'application/wasm'}}));
+    const name = String(url.url || url);
+    if (name.endsWith('game.pck')) return Promise.all(['game-1.txt', 'game-2.txt'].map(bytes)).then(parts => new Response(new Blob(parts)));
+    if (!name.endsWith('index.wasm')) return real(url, opts);
+    return bytes('engine.txt').then(b => new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip')), {headers: {'Content-Type': 'application/wasm'}}));
   };
+
+  // Music. The browser decodes it beside the game, so the game does not stop. view/music.gd calls this.
+  let ctx, level = 0, wanted = '', deck = null;
+  const tunes = {}, LAP = 0.25, FADE = 1.6;
+  const start = () => {
+    if (!ctx || ctx.state !== 'running' || !tunes[wanted] || deck && deck.name === wanted) return;
+    if (deck) { deck.gain.gain.setTargetAtTime(0, ctx.currentTime, FADE / 3); deck.src.stop(ctx.currentTime + FADE * 2); }
+    const src = ctx.createBufferSource(), gain = ctx.createGain();
+    src.buffer = tunes[wanted];
+    // The file repeats its first quarter second at the end. A lap taken inside it has no seam.
+    src.loop = true; src.loopStart = LAP / 2; src.loopEnd = src.buffer.duration - LAP / 2;
+    gain.gain.value = 0;
+    gain.gain.setTargetAtTime(level, ctx.currentTime, FADE / 3);
+    src.connect(gain).connect(ctx.destination);
+    src.start();
+    deck = {name: wanted, src, gain};
+  };
+  window.aoaMusic = {
+    has: n => n in tunes,
+    play(n, data) {
+      wanted = n;
+      ctx = ctx || new AudioContext();
+      if (data) {
+        tunes[n] = null;
+        ctx.decodeAudioData(Uint8Array.from(atob(data), c => c.charCodeAt(0)).buffer).then(b => { tunes[n] = b; start(); }, () => {});
+      }
+      start();
+    },
+    loud(v) { level = v; if (deck) deck.gain.gain.setTargetAtTime(v, ctx.currentTime, 0.1); },
+    state: () => (deck ? deck.name : '-') + ' ' + (ctx ? ctx.state : '-') + ' ' + level
+  };
+  // A browser lets a page make sound only after the first press.
+  for (const e of ['pointerup', 'touchend', 'keydown']) window.addEventListener(e, () => { if (ctx && ctx.state !== 'running') ctx.resume().then(start); }, true);
+  document.addEventListener('visibilitychange', () => { if (ctx) document.hidden ? ctx.suspend() : ctx.resume().then(start); });
 }
 </script>
 <script src="index.js"></script>

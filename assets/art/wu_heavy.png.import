@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/wu_heavy.png-53b77ad48b1a3b3bffe0a46b76d9eca6
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.88
+compress/lossy_quality=0.82
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

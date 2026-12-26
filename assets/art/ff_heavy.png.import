@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/ff_heavy.png-2378ee14e583540566ad9495f39a4027
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.88
+compress/lossy_quality=0.82
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

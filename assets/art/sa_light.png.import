@@ -17,7 +17,7 @@ dest_files=["res://.godot/imported/sa_light.png-1c7fa07c7877c1060deec3c6e6566f03
 
 compress/mode=1
 compress/high_quality=false
-compress/lossy_quality=0.88
+compress/lossy_quality=0.82
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

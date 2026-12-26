@@ -2509,3 +2509,26 @@ func test_siege_events() -> void:
 			if id == "sg_button" and i == 1:
 				ok(c.owner.breslau == 0, "the governor saves the garrison and gives up the town")
 	Campaign.use("1809")
+
+
+func test_settings_are_kept() -> void:
+	var was := [Settings.music, Settings.sounds, Settings.picture]
+	Settings.music = 3
+	Settings.turn("music")
+	ok(Settings.music == 0, "after high comes off")
+	Settings.turn("picture")
+	Settings.music = 2
+	Settings.read()
+	ok(Settings.music == 0 and Settings.picture == (was[2] + 1) % 3, "the choice is read back")
+	Settings.music = was[0]
+	Settings.sounds = was[1]
+	Settings.picture = was[2]
+	Settings.write()
+
+
+func test_every_war_has_its_music() -> void:
+	for id in Music.TUNES:
+		for t in Music.TUNES[id] + ["field"]:
+			var s: AudioStreamMP3 = load("res://assets/music/%s.mp3" % t)
+			ok(s != null and s.get_length() > 60.0, "%s has %s" % [id, t])
+	ok(Music.TUNES.keys().all(func(w): return Wars.LIST.has(w)) and Music.TUNES.size() == Wars.LIST.size(), "no war is silent")

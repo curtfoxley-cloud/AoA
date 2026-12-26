@@ -105,6 +105,12 @@ You keep the chest of a free city. Open the **Bank** (RT, or G) and lend to Lond
 - You can rest two weeks once in each camp. More recruits arrive and wounded colonels heal. The Austrians grow stronger too.
 - You can leave a battle from the menu. It counts as a defeat, and it saves the men you still have.
 
+## Sound and picture
+
+- Open **Sound and picture** from the title, the map menu or a paused battle.
+- Music and guns each have four levels, from off to high.
+- **Automatic** draws the field with fewer points if your machine is slow. **Sharp** never does. **Fast** always does.
+
 ## Fire
 
 Regiments fire by themselves at enemies in range, in front of them and in clear view. **Hold fire** makes them load and wait. A volley saved for close range hits harder. An order to attack ends the wait.
@@ -162,5 +168,7 @@ Built with Godot 4.7.2, standard build. No add-ons.
 See `docs/architecture.md` for the design decisions, and `docs/campaign.md` for the map, `docs/reforms.md` for reforms and nations, `docs/orders.md` for the Emperor's orders, `docs/dutch_war.md` and `docs/purse.md` for the war of 1747, `docs/ground.md` for the ground, `docs/confederation.md` for the German courts, `docs/austria.md` for the Austrian campaign, and `docs/history.md` for the sources of the history pages.
 
 ## Credits
+
+Music: played with the Fluid R3 sound font by Frank Wen, MIT license. The tunes are in `docs/music.md`.
 
 Map data: Natural Earth (public domain). Heights: Terrain Tiles by Mapzen and Tilezen. Europe terrain data produced using Copernicus data and information funded by the European Union - EU-DEM layers. Austria terrain data © offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich. Global ETOPO1 terrain data U.S. National Oceanic and Atmospheric Administration. Global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey. Fonts: Alegreya and Alegreya Sans, SIL Open Font License.

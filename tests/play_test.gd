@@ -409,6 +409,53 @@ func _siege() -> void:
 	ok(not m.hud.menu_open(), "and the map comes back")
 
 
+## Sound and picture on the pad, from the title and from a battle. And regiments at rest still answer at once.
+func _polish() -> void:
+	SaveGame.clear()
+	m._title()
+	await wait(4)
+	m._menu_choice("settings")
+	await wait(4)
+	var was := Settings.music
+	await tap(JOY_BUTTON_A)
+	await wait(4)
+	ok(Settings.music == (was + 1) % 4, "A turns the music")
+	await tap(JOY_BUTTON_A)
+	await wait(4)
+	ok(Settings.music == (was + 2) % 4, "the pick stays on the same button")
+	Settings.music = was
+	Settings.write()
+	await tap(JOY_BUTTON_B)
+	await wait(4)
+	ok(m.hud.menu_open() and m.hud.back_choice == "", "B goes back to the title")
+	m._menu_choice("field:danube_1809:0")
+	m.hud.close_menu()
+	m._glance = 1.0
+	m.paused = false
+	await wait(30)
+	ok(m.music.now == "field", "battle has its own music")
+	var r: Regiment = m.battle.unit(0)
+	var body = m.troops._bodies[0]
+	var first: Vector2 = body.at[0]
+	m.battle.order_move(r, r.pos + r.dir() * 200.0)
+	await wait(90)
+	ok(body.at[0].distance_to(first) > 1.0, "men who stood still march off")
+	var gap := 0.0
+	for i in body.at.size():
+		gap = maxf(gap, absf(body.men.buf[i * Sprites.STRIDE + 7] - m.battle.terrain.height(body.at[i])))
+	ok(gap < 0.2, "every man stands on the ground")
+	m.paused = true
+	m._pause_menu()
+	await wait(4)
+	m._menu_choice("settings")
+	await wait(4)
+	await tap(JOY_BUTTON_B)
+	await wait(4)
+	ok(m.hud.menu_open(), "from a battle, B goes back to the pause menu")
+	await tap(JOY_BUTTON_A)
+	ok(not m.hud.menu_open(), "and Resume is there")
+
+
 func _fingers() -> void:
 	m.queue_free()
 	await wait()
@@ -876,5 +923,6 @@ func _go() -> void:
 	await _hesse()
 	await _frankfurt()
 	await _siege()
+	await _polish()
 	print("%d failed" % _failed)
 	quit(1 if _failed else 0)
