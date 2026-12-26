@@ -83,7 +83,7 @@ func setup(m: Node3D, h: Hud) -> void:
 	_desk.add_theme_constant_override("separation", 6)
 	_desk.position = Vector2(12, 10)
 	add_child(_desk)
-	for id in ["go", "camp", "depot", "week", "menu", "orders", "reforms", "nation", "courts", "purse", "history"]:
+	for id in ["go", "siege", "camp", "depot", "week", "menu", "orders", "reforms", "nation", "courts", "purse", "history"]:
 		var b := Button.new()
 		b.focus_mode = FOCUS_NONE
 		b.custom_minimum_size = Vector2(0, 50)
@@ -210,7 +210,9 @@ func act(t: String) -> void:
 		return
 	var there := _met(t)
 	if there and there.side == c.player:
-		if c.leads(there):
+		if there == army() and Siege.of(c, there) != "" and c.leads(there):
+			press("siege")         # a second press on the besiegers opens the siege
+		elif c.leads(there):
 			_pick(c.armies.find(there))
 		else:
 			_say("%s belongs to an ally. It marches by itself" % there.title, t, false)
@@ -232,7 +234,7 @@ func act(t: String) -> void:
 		wants.emit("save")
 		wants.emit("fight")
 		return
-	_say(("Forced march to %s" if how == 2 else "%s taken" if was != c.player and c.lead != "ff" else "March to %s") % Campaign.TOWNS[t].name, t, true)
+	_say(("The siege of %s begins" if Siege.on(c, t) else "Forced march to %s" if how == 2 else "%s taken" if was != c.player and c.lead != "ff" else "March to %s") % Campaign.TOWNS[t].name, t, true)
 	_after()
 
 
@@ -286,6 +288,11 @@ func press(id: String) -> void:
 				wants.emit("camp")
 			else:
 				_say("Pick an army first", spot, false)
+		"siege":
+			if army() and Siege.of(c, army()) != "":
+				wants.emit("siege")
+			else:
+				_say("This army besieges no town", spot, false)
 		"depot":
 			var a := army()
 			if a and c.build(a):
@@ -370,7 +377,7 @@ func hear(e: InputEvent) -> void:
 			else:
 				spot = t
 				main.sound.play("tap")
-				_say("Tap again to %s" % (("open the bank" if c.lead == "ff" else "open the Purse" if c.kassel.is_empty() else "open the contracts") if _till(t) else ("attack" if there else "march")), t, true)
+				_say("Tap again to %s" % (("open the bank" if c.lead == "ff" else "open the Purse" if c.kassel.is_empty() else "open the contracts") if _till(t) else ("attack" if there else "besiege it" if _walled(t) else "march")), t, true)
 				_ring.col = Palette.WARN
 		return
 	if e is InputEventMouseMotion:
@@ -399,7 +406,7 @@ func hear(e: InputEvent) -> void:
 	elif e.is_action_pressed("charge"):
 		press("camp")
 	elif e.is_action_pressed("add"):
-		press("depot")
+		press("siege" if army() and Siege.of(c, army()) != "" else "depot")
 	elif e.is_action_pressed("plays"):
 		press("reforms")
 	elif e.is_action_pressed("select_all"):
@@ -465,6 +472,15 @@ func update(dt: float) -> void:
 		if not c.laurels.is_empty() and not busy() and _walk.is_empty() and c.result() < 0:
 			wants.emit("laurels")
 			return
+		# A garrison that wants to talk does not wait for the player to look.
+		if not busy() and _walk.is_empty() and c.result() < 0:
+			for t in c.sieges:
+				var a := Siege.army(c, t)
+				if c.leads(a) and a.steps == 0 and Siege.yields(c, t) and c.sieges[t].get("told", -1) != c.week:
+					c.sieges[t]["told"] = c.week
+					_pick(c.armies.find(a))
+					wants.emit("siege")
+					return
 		if c.foes_move and c.pending.is_empty():
 			_wait -= dt
 			if _wait <= 0.0:
@@ -518,10 +534,13 @@ func _buttons() -> void:
 	_b.go.visible = how > 0
 	if how > 0:
 		var foe := _met(spot)
-		_b.go.text = hud._label("act", ("Attack at %s" if foe else "March to %s") % Campaign.TOWNS[spot].name)
+		_b.go.text = hud._label("act", ("Attack at %s" if foe else "Besiege %s" if _walled(spot) else "March to %s") % Campaign.TOWNS[spot].name)
 	_b.go.modulate = Color(1.4, 1.25, 0.8)
 	_b.camp.visible = free and a != null and a.at != ""
 	_b.camp.text = hud._label("charge", "Camp")
+	_b.siege.visible = free and a != null and Siege.of(c, a) != ""
+	_b.siege.text = hud._label("add", "Siege")
+	_b.siege.modulate = Color(1.4, 1.25, 0.8) if _b.siege.visible and Siege.yields(c, a.at) else Color(1.2, 1.13, 0.9)
 	_b.depot.visible = free and a != null and c.can_build(a)
 	_b.depot.text = hud._label("add", "Build depot")
 	_b.reforms.visible = free
@@ -562,7 +581,7 @@ func _buttons() -> void:
 	_b.week.visible = true
 	_b.week.text = hud._label("pause", "End week") if free else "The %s are moving" % _others()
 	# When no army has a march left, the week waits for this button.
-	var done := free and c.mine().all(func(x): return x.at == "" or x.steps > 0)
+	var done := free and c.mine().all(func(x): return x.at == "" or x.steps > 0 or Siege.of(c, x) != "")
 	_b.week.modulate = Color.WHITE.lerp(Color(1.4, 1.3, 0.95), 0.5 + 0.5 * sin(_clock * 6.0)) if done else Color.WHITE
 	_b.menu.text = hud._label("menu", "Menu")
 
@@ -579,6 +598,8 @@ func _draw() -> void:
 	_crossings(k)
 	for t in c.flooded:
 		_water(place(t), k)
+	for t in c.sieges:
+		_trenches(t, k)
 	for t in Campaign.TOWNS:
 		_landmark(t, k)
 	for t in Campaign.TOWNS:
@@ -753,6 +774,8 @@ func _town(t: String, k: float) -> void:
 	var p := place(t)
 	var big := _size_of(t, k)
 	var col := Palette.side(c.owner[t])
+	if Siege.level(t) > 0:
+		_bastions(p, (big + 4.0) * (1.5 if t in c.depots[c.owner[t]] else 1.3), Siege.level(t), Siege.walls(c, t))
 	if t in c.depots[c.owner[t]]:
 		# A depot is a walled square.
 		var r := Rect2(p - Vector2.ONE * (big + 4.0), Vector2.ONE * (big + 4.0) * 2.0)
@@ -776,6 +799,49 @@ func _town(t: String, k: float) -> void:
 	_sign(Ground.at(t).kind, at + Vector2(-px * 0.62, -px * 0.32), px * 0.46)
 
 
+## The star of a fortress. A stronger one has more points. Broken walls lose their color.
+func _bastions(p: Vector2, r: float, level: int, walls: float) -> void:
+	var n := 3 + level
+	var line := PackedVector2Array()
+	for i in n:
+		var a := TAU * i / n - PI * 0.5
+		# Each bastion is an arrowhead on a narrow neck.
+		for s in [[-0.30, 0.98], [-0.17, 1.02], [-0.22, 1.24], [0.0, 1.62], [0.22, 1.24], [0.17, 1.02], [0.30, 0.98]]:
+			line.append(p + Vector2.from_angle(a + s[0] * TAU / n * 1.25) * r * s[1])
+	draw_colored_polygon(line, Color("b98f5e").lerp(Color("6d5a49"), 1.0 - walls))
+	line.append(line[0])
+	draw_polyline(line, Palette.INK, 2.0, true)
+
+
+## A siege: zigzag trenches that come closer as the walls fall, two guns, and the state of the walls.
+func _trenches(t: String, k: float) -> void:
+	k = maxf(0.85, k)
+	var p := place(t)
+	var s: Dictionary = c.sieges[t]
+	var far := _size_of(t, k) + (34.0 - 4.0 * mini(3, s.weeks)) * k
+	for ring in 1 + mini(2, s.weeks):
+		var line := PackedVector2Array()
+		for i in 15:
+			var a := lerpf(PI * 0.12, PI * 1.12, i / 14.0)
+			line.append(p + Vector2.from_angle(a) * (far + ring * 9.0 * k + (3.5 if i % 2 else -3.5) * k))
+		draw_polyline(line, Color("d8c79c"), 5.0 * k, true)
+		draw_polyline(line, Color("4a3826"), 2.6 * k, true)
+	if Siege.has_guns(c, t):
+		for a in [PI * 0.38, PI * 0.9]:
+			var q: Vector2 = p + Vector2.from_angle(a) * (far + 8.0 * k)
+			var way := (p - q).normalized()
+			draw_line(q - way * 5.0 * k, q + way * 12.0 * k, Palette.INK, 6.0 * k, true)
+			draw_circle(q, 5.5 * k, Palette.INK)
+			draw_circle(q, 3.2 * k, Color("a07a4c"))
+			var puff := fposmod(_clock * 0.45 + a, 1.0)
+			draw_circle(q + way * (15.0 + 16.0 * puff) * k, (3.0 + 8.0 * puff) * k, Color(0.90, 0.87, 0.80, 0.65 * (1.0 - puff)))
+
+
+## A hostile fortress with no field army in it. A march there starts a siege.
+func _walled(t: String) -> bool:
+	return Siege.level(t) > 0 and c.owner[t] != c.player and c.lead == "" and c.owner[t] != Wars.NEUTRAL
+
+
 func _stand(i: int) -> Vector2:
 	if _walk.has(i):
 		var w: Array = _walk[i]
@@ -790,6 +856,8 @@ func _stand(i: int) -> Vector2:
 		return _road(c.pending.from, c.pending.at)[7]
 	if c.armies[i].at == "":
 		return Vector2(-999, -999)
+	if Siege.of(c, c.armies[i]) != "":
+		return place(c.armies[i].at) + Vector2(-50, 22) * _k()       # besiegers camp outside the walls
 	# The city's corps camps beside the town, so an army there stays in sight.
 	return place(c.armies[i].at) + (Vector2(46, 26) * _k() if c.armies[i].state == "ff" and c.army_at(c.armies[i].at) else Vector2.ZERO)
 
@@ -1050,6 +1118,8 @@ func _panel() -> void:
 		_far(lines, t)
 		return
 	lines.append(["%s. Worth %d%s." % [Campaign.OF[c.owner[spot]], t.worth, ", with a depot" if spot in c.depots[c.owner[spot]] else ""], 18, Palette.INK_SOFT])
+	if Siege.level(spot) > 0:
+		_fort(lines)
 	if there:
 		lines.append([there.title, 21, Palette.side(there.side).darkened(0.25)])
 		if there.side == c.player:
@@ -1088,24 +1158,27 @@ func _panel() -> void:
 		if how > 0:
 			lines.append(["", 6, Palette.INK])
 			if there:
-				var g := Ground.at(spot, a.at)
+				var g := c.ground_for(there, spot, a.at)
 				lines.append(["Attack: " + chance(c.odds(a, there, spot, a.at)), 20, Palette.BAD])
 				if g.kind == "open":
-					lines.append(["Open fields. They favor no one.", 18, Palette.INK_SOFT])
+					lines.append(["The siege lines. They favor no one." if Siege.of(c, there) != "" else "Open fields. They favor no one.", 18, Palette.INK_SOFT])
 				else:
 					lines.append(["They hold %s." % g.place, 18, Palette.INK])
 					lines.append([{"hill": "You must climb.", "river": "You must cross a bridge or ford.", "pass": "You must fight up a valley."}[g.kind], 18, Palette.BAD])
-				var mine := Ground.at(a.at, spot)
+				var mine := c.ground_for(a, a.at, spot)
 				lines.append(["If you stay and they come: " + chance(1.0 - c.odds(there, a, a.at, spot)), 18, Palette.FRANCE])
 				if mine.kind != "open":
 					lines.append(["You would hold %s." % mine.place, 18, Palette.INK_SOFT])
 				if c.ways_out(there, a.at).is_empty():
 					lines.append(["They have no way out", 18, Palette.GOOD])
 			else:
-				lines.append(["March here" if c.owner[spot] == c.player else "Take this town", 20, Palette.FRANCE])
+				lines.append(["March here" if c.owner[spot] == c.player else "Begin a siege" if _walled(spot) else "Take this town", 20, Palette.FRANCE])
+				if _walled(spot):
+					var n := Siege.weeks_left(c, a, spot)
+					lines.append(["About %d week%s until it takes terms" % [n, "" if n == 1 else "s"], 18, Palette.INK])
 				_threats(lines, a, spot)
 			var ok: bool = fed.has(spot) or (c.owner[spot] != c.player and fed.has(a.at) and fed[a.at][0] < c.reach(c.player))
-			lines.append(["Wagons can follow" if ok else "No wagons can reach it", 18, Palette.GOOD if ok else Palette.BAD])
+			lines.append([("Wagons can bring the heavy guns" if _walled(spot) else "Wagons can follow") if ok else ("No wagons, so no heavy guns" if _walled(spot) else "No wagons can reach it"), 18, Palette.GOOD if ok else Palette.BAD])
 			if how == 2:
 				if Temper.inner(c, a, spot):
 					lines.append(["Second march on inner lines: no losses", 18, Palette.GOOD])
@@ -1116,6 +1189,21 @@ func _panel() -> void:
 	elif a == null or c.can_march(a, spot) == 0:
 		lines.append(["Ground: %s" % Ground.KINDS[Ground.at(spot).kind].name.to_lower(), 18, Palette.INK_SOFT])
 	_sheet(lines)
+
+
+## What the walls are worth, and how a siege of them stands.
+func _fort(lines: Array) -> void:
+	var w := roundi(Siege.walls(c, spot) * 100.0)
+	lines.append([Siege.NAMES[Siege.level(spot)] + ("" if w == 100 else ". Walls %d of 100" % w), 18, Palette.INK if w > 45 else Palette.WARN])
+	if not Siege.on(c, spot):
+		return
+	var a := Siege.army(c, spot)
+	var s: Dictionary = c.sieges[spot]
+	lines.append(["Besieged by %s, week %d" % ["you" if c.leads(a) else a.named(), s.weeks + 1], 18, Palette.side(a.side).darkened(0.2)])
+	lines.append(["Bread for %d week%s" % [s.food, "" if s.food == 1 else "s"], 18, Palette.INK])
+	lines.append(["Heavy guns are in place" if Siege.has_guns(c, spot) else "No heavy guns: no wagons", 18, Palette.INK_SOFT])
+	if a.side != c.player:
+		lines.append(["Beat the besiegers to free it", 18, Palette.FRANCE])
 
 
 ## The panel for the banker: who stands here, what travels here, and what the raiders may do.
@@ -1191,8 +1279,9 @@ func _threats(lines: Array, a: CampaignArmy, t: String) -> void:
 		if e == null or e.side == c.player:
 			continue
 		any = true
-		var hold := Ground.at(t, n)
-		lines.append(["Attacked from %s: %s" % [Campaign.TOWNS[n].name, chance(1.0 - c.odds(e, a, t, n))], 18, Palette.FRANCE])
+		var hold := c.ground_for(a, t, n)
+		var from: String = Campaign.TOWNS[n].name
+		lines.append([("Attacked from %s: %s" if from.length() < 10 else "From %s: %s") % [from, chance(1.0 - c.odds(e, a, t, n))], 18, Palette.FRANCE])
 		if hold.kind != "open" and hold.place != g.place:
 			lines.append(["You would hold %s." % hold.place, 18, Palette.INK_SOFT])
 	if not any:
@@ -1221,6 +1310,10 @@ func advice() -> String:
 	if c.lead == "ff" and a and a.steps == 0 and spot == a.at and c.bank.trains.any(func(t): return t.at == a.at):
 		return "The corps rides with the wagons here if it stays. Now " + ("press End week." if touch else "press %s to end the week." % Controls.prompt("pause", kind))
 	var free := c.mine().filter(func(x): return x.at != "" and x.steps == 0 and (Courts.stance(c, x.court) < 2 or x.side == 1) if x.court != "" else x.at != "" and x.steps == 0)
+	free = free.filter(func(x): return Siege.of(c, x) == "")
+	if a and spot == a.at and a.steps == 0 and Siege.of(c, a) != "":
+		var open := "Tap Siege" if touch else ("Click Siege" if mouse else "Press LT")
+		return ("%s wants to talk. %s." if Siege.yields(c, spot) else "The siege of %s goes on if the army stays. %s for storm and terms.") % [Campaign.TOWNS[spot].name, open]
 	var end := "press End week." if touch else "press %s to end the week." % Controls.prompt("pause", kind)
 	if free.is_empty() and (a == null or c.can_march(a, spot) == 0):
 		return "Your armies have marched. Now " + end
@@ -1234,7 +1327,7 @@ func advice() -> String:
 	if c.owner[spot] == Wars.NEUTRAL and c.lead != "ff":
 		return ("%s to open the Purse: hired regiments and loans." if c.kassel.is_empty() else "%s to open the contracts.") % ("Tap it again" if touch else ("Click it" if mouse else "Press A"))
 	if c.can_march(a, spot) > 0:
-		var verb := "attack" if _met(spot) else "march"
+		var verb := "attack" if _met(spot) else ("besiege it" if _walled(spot) else "march")
 		return ("Tap %s again to %s." if touch else ("Click %s to %s." if mouse else "Press A at %s to %s.")) % [t, verb]
 	if spot != a.at and Courts.refuses(c, a, spot) != "":
 		return Courts.refuses(c, a, spot) + ". Open Courts to win it back."

@@ -22,10 +22,10 @@ const TOWN_WILL := 0.7       # will lost for each point of worth when a town fal
 const STEEP := 6.0            # how fast an edge in strength turns into a sure win. Set from tools/campaign_odds.gd.
 const SKILL := {"1809": [1.20, 1.0], "1747": [1.10, 1.0], "1757": [1.0, 1.15]}     # Men for men, the French win more test battles. See tools/campaign_odds.gd.
                                # The lower number keeps the war even, and the odds on the map a little cautious for France.
-const ARRIVES := {"will": 10.0, "recruits": 900}     # what Napoleon brings in the second week, if the player leads Austria
+const ARRIVES := {"will": 6.0, "recruits": 550}     # what Napoleon brings in the second week, if the player leads Austria
 const TRUCE := 40.0           # Austria gives in at the truce if its will is below this
 const BATTLE_WILL := 8.0
-const SMALL_CORPS := 0.62      # the two corps from Bohemia, which face the German divisions
+const SMALL_CORPS := [0.54, 0.62]     # the two corps from Bohemia, which face the German divisions, if the player leads France or Austria
 const AUSTRIAN_MEN := 0.90    # size of an Austrian regiment at full strength on the map, against a single battle
 
 var player := 0               # the side a person leads
@@ -58,6 +58,8 @@ var news: Array = []          # what happened this week, for the view
 var temper: Array = []        # the gauge of each side: élan, order, or the balance of the Republic. See Temper.
 var acted := {}               # act -> the week it was last done
 var flooded := {}             # Dutch town -> weeks until the water falls
+var sieges := {}              # fortress town -> {army, weeks, food, asked}. See Siege.
+var walls := {}               # fortress town -> what is left of its walls, 0 to 1. Missing if they are whole.
 var drowned: Array = []       # towns that have been flooded once. They pay no more taxes.
 var stirred := false          # France has won something this week
 var hurried := false          # Austria has lost a battle or forced a march this week
@@ -94,8 +96,8 @@ static func begin(leader: String, campaign_seed: int, rhine := true, side := 0) 
 	Temper.begin(c)
 	if rhine:
 		Courts.begin(c)
-		c._austrian("kolowrat", "laber_1809", "budweis", SMALL_CORPS)
-		c._austrian("bellegarde", "danube_1809", "brunn", SMALL_CORPS)
+		c._austrian("kolowrat", "laber_1809", "budweis", SMALL_CORPS[c.player])
+		c._austrian("bellegarde", "danube_1809", "brunn", SMALL_CORPS[c.player])
 	return c
 
 
@@ -377,7 +379,18 @@ func _open_to(t: String, side: int) -> bool:
 
 
 func fed(a: CampaignArmy) -> bool:
-	return a.at == "" or a.state == "ff" or a.foraged > 0 or wagons(a.side).has(a.at)
+	return a.at == "" or a.state == "ff" or a.foraged > 0 or wagons_reach(a)
+
+
+## True if wagons get to this army. Those who besiege a town are fed from the next one.
+func wagons_reach(a: CampaignArmy) -> bool:
+	return wagons(a.side).has(a.at) or (Siege.of(self, a) != "" and could_reach(a, a.at))
+
+
+## True if wagons could follow this army to a hostile town.
+func could_reach(a: CampaignArmy, t: String) -> bool:
+	var lines := wagons(a.side)
+	return neighbors(t).any(func(n): return lines.has(n) and lines[n][0] < reach(a.side))
 
 
 ## A depot takes a week to build. An army has to stay in the town, and wagons must already reach it.
@@ -452,6 +465,7 @@ func march(a: CampaignArmy, to: String) -> String:
 		Landgrave.clause(self)
 		return "battle"
 	_enter(a, to)
+	Siege.tidy(self)
 	check_orders()
 	return "moved"
 
@@ -462,6 +476,8 @@ func _enter(a: CampaignArmy, to: String) -> void:
 		return
 	if owner[to] != a.side:
 		a.steps = 2               # it takes the rest of the week to secure a hostile town
+		if Siege.begin(self, a, to):
+			return
 		take(to, a.side)
 		_tell("%s took %s." % [a.who(), TOWNS[to].name], to)
 		Landgrave.took(self, a, to)
@@ -472,6 +488,7 @@ func take(t: String, side: int) -> void:
 	if owner[t] == side:
 		return
 	owner[t] = side
+	sieges.erase(t)
 	Temper.took(self, side, TOWNS[t].worth)
 	cut.erase(t)
 	depots[1 - side].erase(t)
@@ -507,7 +524,15 @@ func defender() -> CampaignArmy:
 ## Sets up the battle in "pending". The regiments bring their hunger and their tired legs.
 ## The ground of the battle that waits. The defender holds it.
 func ground() -> Dictionary:
-	return Ground.at(pending.at, pending.from)
+	return ground_for(defender(), pending.at, pending.from)
+
+
+## The ground this army holds at a town. Besiegers lie outside the walls, so only a river helps them.
+func ground_for(def: CampaignArmy, at: String, from := "") -> Dictionary:
+	var g := Ground.at(at, from)
+	if Siege.of(self, def) == at and at != "" and g.kind != "river":
+		return {"kind": "open", "place": "the siege lines"}
+	return g
 
 
 func battlefield() -> String:
@@ -528,7 +553,7 @@ func open_battle() -> Battle:
 		var a := attacker() if attacker().side == side else defender()
 		a.settle()
 		for u in a.take_places(list, side):
-			u.morale = maxf(55.0, u.morale - a.gloom())
+			u.morale = maxf(55.0, u.morale - a.gloom() - (Siege.GLOOM if a == defender() and Siege.of(self, a) == pending.at else 0.0))
 			u.fatigue = 30.0 if a.tired > 0 else 0.0
 			if a == defender() and a.dug > 0:
 				# Ditches and banks: fewer men are hit, so the ranks shake less.
@@ -542,9 +567,11 @@ func open_battle() -> Battle:
 ## at and from: where the attack goes, and the town it comes from. Without them the fields are open.
 func odds(att: CampaignArmy, def: CampaignArmy, at := "", from := "") -> float:
 	var p := pow(att.power() * SKILL[Wars.id][att.side], STEEP)
-	var hold := Ground.worth(Ground.at(at, from).kind if at != "" else "open")
+	var hold := Ground.worth(ground_for(def, at, from).kind if at != "" else "open")
 	if at != "" and at == def.at:
 		hold *= 1.0 + Temper.DUG_WORTH * def.dug
+		if Siege.of(self, def) == at:
+			hold *= Siege.SORTIE
 	return p / maxf(1.0, p + pow(def.power() * SKILL[Wars.id][def.side] * hold, STEEP))
 
 
@@ -617,6 +644,7 @@ func _settle_battle(winner: int, lost: Array, rows: Array) -> Dictionary:
 			if a == lose:
 				where = ""
 		a.share_out()
+	Siege.tidy(self)
 	var text := "%s, %s. %s beat %s. %s lost %d men, the %s %d." % [TOWNS[at].name, date(), win.who(), lose.named(), "We" if lead == "" else "The allies", lost[player], MEN[1 - player], lost[1 - player]]
 	story.append(text)
 	_tell("%s won at %s." % [win.who(), TOWNS[at].name], at)
@@ -680,6 +708,7 @@ func fall_back() -> String:
 	a.dug = 0
 	win.steps = 2
 	_enter(win, at)
+	Siege.tidy(self)
 	return to
 
 
@@ -703,6 +732,8 @@ func next_step() -> Dictionary:
 		var i: int = queue[0]
 		var a: CampaignArmy = armies[i]
 		var to := MapCommander.choose(self, a)
+		if to == "":
+			Siege.mind(self, a)
 		if to == "" or a.steps > 0:
 			if a.steps == 0 and can_build(a) and MapCommander.wants_depot(self, a):
 				build(a)
@@ -735,6 +766,7 @@ func _close_week() -> void:
 			cut.erase(t)
 	for side in decree.size():
 		_work_on_reforms(side)
+	Siege.week(self)
 	for side in 2:
 		_feed(side)
 	if owner[Wars.now.prize] == 0:
@@ -772,7 +804,7 @@ func _feed(side: int) -> void:
 	var mine := side_armies(side)
 	var held := 0.0
 	for t in TOWNS:
-		if owner[t] == side:
+		if owner[t] == side and not Siege.on(self, t):
 			held += TOWNS[t].worth
 	var share: int = roundi(held * DRAFT * NATIONS[side].draft * Reforms.state(decreed[side], "draft") * Temper.draft(self, side) / maxi(1, own_armies(side).filter(func(a): return not a.arrives).size()))
 	var draft := share
@@ -790,7 +822,7 @@ func _feed(side: int) -> void:
 			a.lives = 0
 			a.recruits += share
 			# A week in quarters teaches the rawest most.
-			if a.steps == 0:
+			if a.steps == 0 and Siege.of(self, a) == "":
 				for r in a.regiments:
 					r.xp += maxf(0.0, 0.5 - r.xp) * 0.08
 				_drill(a)
@@ -943,8 +975,14 @@ func answer_order(id: String, how: int) -> bool:
 		shift_will(player, -Orders.REFUSE)
 		check_orders()
 	else:
-		promises[id] = {"due": week + Orders.weeks(id, how), "how": how}
+		promises[id] = {"due": week + order_weeks(id, how), "how": how}
 	return true
+
+
+## Weeks for an order. A fortress on the way buys time.
+func order_weeks(id: String, how: int) -> int:
+	var more := Siege.extra(self, Orders.LIST[id].goal.get("towns", []))
+	return Orders.weeks(id, how) + (more if how == 0 else ceili(more * 0.5))
 
 
 func can_answer(id: String) -> bool:
@@ -1050,7 +1088,7 @@ func _tell(text: String, at: String) -> void:
 
 # --- Saving -----------------------------------------------------------------
 
-const KEEP := ["king", "temper", "acted", "flooded", "drowned", "stirred", "hurried", "night", "lead", "kassel", "bank", "purse", "player", "chief", "week", "will", "owner", "depots", "cut", "pending", "queue", "foes_move", "event", "seen", "later", "story", "news", "decree", "decreed", "shaken", "coming", "deeds", "refused", "promises", "broken", "laurels", "letters", "courts"]
+const KEEP := ["sieges", "walls", "king", "temper", "acted", "flooded", "drowned", "stirred", "hurried", "night", "lead", "kassel", "bank", "purse", "player", "chief", "week", "will", "owner", "depots", "cut", "pending", "queue", "foes_move", "event", "seen", "later", "story", "news", "decree", "decreed", "shaken", "coming", "deeds", "refused", "promises", "broken", "laurels", "letters", "courts"]
 
 
 func to_dict() -> Dictionary:

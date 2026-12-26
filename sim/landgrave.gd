@@ -18,7 +18,7 @@ extends RefCounted
 
 const SEAT := 2               # place of Kassel in will, decree and decreed
 const START := 40
-const GOAL := 500
+const GOAL := 560
 const WHOLE := 0.65
 const TERM := 8
 const KEEP_BACK := 4          # the corps never gets smaller than this

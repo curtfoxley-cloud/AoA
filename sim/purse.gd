@@ -49,7 +49,7 @@ static func begin(c: Campaign) -> void:
 static func income(c: Campaign) -> int:
 	var n := GRANT + Temper.taxes(c)
 	for t in Campaign.TOWNS:
-		if c.owner[t] == 1 and not t in c.drowned:
+		if c.owner[t] == 1 and not t in c.drowned and not Siege.on(c, t):
 			n += Campaign.TOWNS[t].get("tax", 0)
 	return n
 

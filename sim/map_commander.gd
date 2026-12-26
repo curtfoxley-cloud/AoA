@@ -9,6 +9,8 @@ extends RefCounted
 const STAY := 1.0
 const LOSS := 22.0            # what a lost battle costs
 const SAFE := 1.0             # what a place is worth where a close enemy would lose
+const PATIENCE := 5.0         # what the trenches already dug are worth, and more each week
+const SIEGE := 0.15           # how much each week of a siege takes from the worth of the town
 const DRILL := 5.0            # what a week of drill is worth
 
 
@@ -17,7 +19,7 @@ static func choose(c: Campaign, a: CampaignArmy) -> String:
 		return ""
 	var best := ""
 	var top := _worth(c, a, a.at) + STAY
-	if not c.to_drill(a).is_empty() and c.fed(a):
+	if not c.to_drill(a).is_empty() and c.fed(a) and Siege.of(c, a) == "":
 		top += DRILL
 	for t in Campaign.neighbors(a.at):
 		if c.can_march(a, t) == 0:
@@ -41,10 +43,20 @@ static func _worth(c: Campaign, a: CampaignArmy, t: String) -> float:
 		var trapped := Campaign.neighbors(t).all(func(n): return n == a.at or c.owner[n] != foe or c.army_at(n) != null)
 		w += win * (14.0 + (12.0 if trapped else 0.0)) - (1.0 - win) * LOSS * Temper.caution(c, a.side)
 	if c.owner[t] == foe:
-		w += win * (4.0 + Campaign.TOWNS[t].worth * 0.9)
+		var gain: float = 4.0 + Campaign.TOWNS[t].worth * 0.9
+		if Siege.level(t) > 0:
+			# A siege pays late, and it may never pay before the war ends.
+			var left := Siege.weeks_left(c, a, t)
+			gain *= 0.0 if left >= Campaign.WEEKS - c.week else 1.0 / (1.0 + SIEGE * left)
+		if Siege.of(c, a) == t:
+			gain += PATIENCE + 2.0 * c.sieges[t].weeks
+		w += win * gain
+	elif Siege.on(c, t) and enemy:
+		# Our own town calls for help.
+		w += win * (3.0 + Campaign.TOWNS[t].worth * 0.8) * (1.6 - 0.6 * Siege.walls(c, t))
 	# Supply. A town just taken counts as reached if wagons get to the town before it.
 	var lines := c.wagons(a.side)
-	var got: bool = lines.has(t) or (c.owner[t] == foe and lines.has(a.at) and lines[a.at][0] < c.reach(a.side))
+	var got: bool = lines.has(t) or (t == a.at and c.wagons_reach(a)) or (c.owner[t] == foe and lines.has(a.at) and lines[a.at][0] < c.reach(a.side))
 	if not got:
 		w -= 9.0 + 6.0 * a.hungry
 	# What lies beyond: towns to take, one or two roads further on.
@@ -76,13 +88,13 @@ static func _worth(c: Campaign, a: CampaignArmy, t: String) -> float:
 			var mine := Campaign.distance(t, h)
 			# One guard is enough. The nearest army takes the post.
 			var guarded := c.side_armies(a.side).any(func(o): return o != a and o.at != "" and Campaign.distance(o.at, h) < Campaign.distance(a.at, h))
-			w -= maxf(0.0, mine - maxi(0, near - 1)) * (2.0 if guarded else 7.0)
+			w -= maxf(0.0, mine - maxi(0, near - 1)) * (2.0 if guarded else 7.0) * (1.0 if Siege.on(c, h) else 1.0 if h == Wars.now.heart[a.side][0] and Siege.level(h) == 1 else [1.0, 0.7, 0.45, 0.3][Siege.level(h)])
 	# A town left behind falls if an enemy army stands next to it.
 	if t != a.at and c.owner[a.at] == a.side:
 		for n in Campaign.neighbors(a.at):
 			var e := c.army_at(n)
 			if e and e.side == foe and e != enemy:
-				w -= 3.0 + Campaign.TOWNS[a.at].worth * 0.7
+				w -= (3.0 + Campaign.TOWNS[a.at].worth * 0.7) * (0.35 if Siege.level(a.at) > 0 else 1.0)
 				break
 	# Each army has its own part of the map.
 	w -= 1.5 * maxi(0, Campaign.distance(t, a.home) - 2)

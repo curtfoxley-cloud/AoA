@@ -148,15 +148,27 @@ func _init() -> void:
 	var bank := "bank" in arg
 	var me := int(bank or "austria" in arg or dutch or kassel or prussia)
 	var won := [0, 0]
+	var tolls := [[0, 0, 0, 0], [0, 0, 0, 0]]     # for each besieger: begun, towns taken, sieges given up, weeks of those that worked
 	var good := 0
 	for s in range(int(arg[0]), int(arg[0]) + int(arg[1])):
 		var c := Campaign.begin_frankfurt(s) if bank else Campaign.begin_kassel(s) if kassel else Campaign.begin_1757(s) if prussia else Campaign.begin_1747(s) if dutch else Campaign.begin(["saint_hilaire", "friant", "broussier", "new_man"][s % 4] if me == 0 else Leaders.CHIEFS.keys()[s % 3], s, true, me)
 		var fights := [0, 0]
+		var open_sieges := {}
 		var events := 0
 		var guard := 0
 		var raids := [0, 0]
 		while c.result() < 0 and guard < 3000:
 			guard += 1
+			for t in open_sieges.keys():
+				if not c.sieges.has(t):
+					var o: Array = open_sieges[t]
+					tolls[o[0]][1 if c.owner[t] == o[0] else 2] += 1
+					tolls[o[0]][3] += o[1] if c.owner[t] == o[0] else 0
+					open_sieges.erase(t)
+			for t in c.sieges:
+				if not open_sieges.has(t):
+					tolls[1 - c.owner[t]][0] += 1
+				open_sieges[t] = [1 - c.owner[t], c.sieges[t].weeks]
 			if not c.event.is_empty():
 				events += 1
 				var k: int = c.rng.randi() % CampaignEvents.book()[c.event.id].choices.size()
@@ -223,6 +235,8 @@ func _init() -> void:
 							c.march(a, to)
 							if not c.pending.is_empty():
 								break
+						else:
+							Siege.mind(c, a)
 				if c.pending.is_empty():
 					c.end_week()
 		won[maxi(0, c.result())] += 1
@@ -234,10 +248,11 @@ func _init() -> void:
 			print("KASSEL %d chest %d men %.2f patience %d exposed %s war %d" % [int(Landgrave.won(c)), Landgrave.wealth(c), Landgrave.whole(c), c.will[2], c.kassel.exposed, c.result()])
 		print("courts ", c.courts.keys().map(func(k): return "%s %d%s" % [k.left(3), c.courts[k].trust, " LEFT" if c.courts[k].left else ""]))
 		print("temper %s dug %s" % [c.temper, c.armies.map(func(a): return a.dug)])
-		print("seed %d winner %d week %d will %s fights %s events %d vienna %d reforms %s %s deeds %s broken %d" % [s, c.result(), c.week, c.will, fights, events, c.owner[Wars.now.prize], c.armies.map(func(a): return a.reforms.size()), c.decreed.map(func(d): return d.size()), c.deeds, c.broken.size()])
+		print("seed %d winner %d week %d will %s fights %s events %d vienna %d reforms %s %s deeds %s broken %d walls %s" % [s, c.result(), c.week, c.will, fights, events, c.owner[Wars.now.prize], c.armies.map(func(a): return a.reforms.size()), c.decreed.map(func(d): return d.size()), c.deeds, c.broken.size(), c.walls.keys()])
 		if dutch:
 			print("purse %d debt %d credit %d hired %d home %d" % [c.purse.gold, Purse.debt(c), c.purse.credit, c.purse.hired.size(), c.purse.home.size()])
 	if kassel or bank:
 		print("REGENT %d" % good)
+	print("SIEGES %s" % [tolls])
 	print("France %d, %s %d" % [won[0], Campaign.LAND[1], won[1]])
 	quit()
