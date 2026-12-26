@@ -14,7 +14,8 @@ const SIEGE := 0.15           # how much each week of a siege takes from the wor
 const DRILL := 5.0            # what a week of drill is worth
 
 
-static func choose(c: Campaign, a: CampaignArmy) -> String:
+## Without "moods" it throws no dice, so asking does not change the campaign.
+static func choose(c: Campaign, a: CampaignArmy, moods := true) -> String:
 	if a.at == "" or a.steps > 0:
 		return ""
 	var best := ""
@@ -24,7 +25,7 @@ static func choose(c: Campaign, a: CampaignArmy) -> String:
 	for t in Campaign.neighbors(a.at):
 		if c.can_march(a, t) == 0:
 			continue
-		var w := _worth(c, a, t) + c.rng.randf_range(-1.0, 1.0)
+		var w := _worth(c, a, t) + (c.rng.randf_range(-1.0, 1.0) if moods else 0.0)
 		if w > top:
 			top = w
 			best = t

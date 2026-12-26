@@ -409,13 +409,322 @@ func _siege() -> void:
 	ok(not m.hud.menu_open(), "and the map comes back")
 
 
-## Sound and picture on the pad, from the title and from a battle. And regiments at rest still answer at once.
+## Moves the view, as the left stick would, until the mark lies under the reticle.
+func aim(at: Vector2) -> void:
+	m.focus = at
+	await wait(3)
+
+
+func until(what: Callable, frames := 900) -> bool:
+	var hit := false
+	RenderingServer.render_loop_enabled = false      # waiting needs no pictures
+	for i in frames:
+		hit = what.call()
+		if hit:
+			break
+		await process_frame
+	RenderingServer.render_loop_enabled = true
+	return hit
+
+
+var shots := OS.get_environment("SHOTS")
+
+func shot(name: String) -> void:
+	if shots != "":
+		await wait(4)
+		await RenderingServer.frame_post_draw
+		root.get_texture().get_image().save_png("%s/%s.png" % [shots, name])
+
+
+## Both lessons from the title to the end, on the pad.
+func _lessons() -> void:
+	SaveGame.clear()
+	SaveGame.clear(SaveGame.CAMPAIGN_PATH)
+	Settings.helper = true
+	Settings.taught = false
+	Settings.told = []
+	m.double_time = 1
+	m._title()
+	await wait(6)
+	await shot("title")
+	await tap(JOY_BUTTON_A)
+	await wait(6)
+	await tap(JOY_BUTTON_A)
+	await wait(6)
+	var t = m.tutor
+	ok(t != null and t.part == "battle", "a new player gets to the first lesson with two presses")
+	var step := func(n: int, frames := 1500): return await until(func(): return t.over or (t.at >= n and t._rest <= 0.0), frames)
+	await axis(JOY_AXIS_LEFT_X, 0.0)
+	await shot("l1")
+	await axis(JOY_AXIS_LEFT_Y, -1.0)
+	await until(func(): return t.at >= 1, 400)
+	await axis(JOY_AXIS_LEFT_Y, 0.0)
+	ok(await step.call(1), "1 the stick brings the view to the ring")
+	await aim(m.battle.unit(0).pos)
+	await tap(JOY_BUTTON_A)
+	ok(await step.call(2), "2 A picks")
+	await aim(Tutor.RING)
+	await tap(JOY_BUTTON_A)
+	ok(await step.call(3), "3 A sends it")
+	await shot("l4")
+	await tap(JOY_BUTTON_Y)
+	await axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	ok(await step.call(4, 3000), "4 it arrives")
+	await axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	await axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	await tap(JOY_BUTTON_DPAD_UP)
+	await axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	ok(await step.call(5), "5 LT and up pick both")
+	await aim(Tutor.RING_2)
+	await press(JOY_BUTTON_A)
+	await axis(JOY_AXIS_LEFT_Y, -1.0)
+	await axis(JOY_AXIS_LEFT_Y, 0.0)
+	await press(JOY_BUTTON_A, false)
+	ok(await until(func(): return t.at >= 6), "6 the line is drawn")
+	m.paused = false
+	ok(await step.call(6), "the enemy comes")
+	ok(m.paused, "and time stops for the player")
+	await aim(m.battle.unit(Tutor.FOE).pos)
+	await shot("l7")
+	await tap(JOY_BUTTON_A)
+	await tap(JOY_BUTTON_Y)
+	await axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	ok(await until(func(): return t.at >= 7, 4000), "7 the attack draws blood")
+	await axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	await step.call(7)
+	await axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	await tap(JOY_BUTTON_X)
+	await axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	ok(m.battle.unit(0).hold_fire, "8 they hold their fire")
+	await tap(JOY_BUTTON_Y)
+	ok(await until(func(): return "Now!" in t.words().say, 6000), "the lesson says when")
+	await shot("l8")
+	await axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	await tap(JOY_BUTTON_X)
+	await axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	ok(await until(func(): return t.at >= 8, 4000), "8 the volley hits: %d left" % m.battle.unit(Tutor.FOE).men)
+	await step.call(8)
+	await shot("l9")
+	m.paused = false
+	ok(await until(func(): return t.again, 4000), "9 a line that stands is ridden down, and time goes back")
+	ok(m.paused and m.battle.unit(0).fighting(), "to the moment before")
+	await wait(4)
+	var down := {"form_1": JOY_BUTTON_DPAD_UP, "form_2": JOY_BUTTON_DPAD_DOWN, "form_3": JOY_BUTTON_DPAD_RIGHT, "form_4": JOY_BUTTON_DPAD_LEFT}
+	await tap(down[t.button()])
+	ok(m.battle.unit(0).next_form == Formations.Form.SQUARE and m.battle.unit(1).next_form == Formations.Form.SQUARE, "both form square")
+	await tap(JOY_BUTTON_Y)
+	ok(await until(func(): return t.at >= 9, 4000), "9 the square holds")
+	await step.call(9)
+	m.selected = [2]
+	await aim(m.battle.unit(Tutor.WEAK).pos)
+	await shot("l10")
+	await tap(JOY_BUTTON_X)
+	await tap(JOY_BUTTON_Y)
+	ok(await until(func(): return t.over, 4000), "10 the charge breaks them")
+	await wait(80)
+	await shot("over")
+	ok(m.hud.menu_open(), "the lesson ends with a choice")
+	ok(not SaveGame.exists(), "a lesson leaves no save")
+
+
+## The first lesson again, with one finger.
+func _touch_lesson() -> void:
+	SaveGame.clear()
+	m._menu_choice("lesson:battle")
+	m.input_kind = Controls.Kind.TOUCH
+	await wait(4)
+	var t = m.tutor
+	var on := func(at: Vector2) -> Vector2: return m.camera.unproject_position(m.field.at(at))
+	var tap_at := func(p: Vector2):
+		await finger(p, true)
+		await finger(p, false)
+	var step := func(n: int): return await until(func(): return t.over or (t.at >= n and t._rest <= 0.0), 3000)
+	var from := Vector2(640, 300)
+	var held: Vector2 = m.ground_at(from)
+	await finger(from, true)
+	ok("finger" in t.words().say, "the words fit the device")
+	for i in 6:
+		await slide(from, from + Vector2(0, 25))
+		from.y += 25.0
+	ok(m.ground_at(from).distance_to(held) < 25.0, "the ground stays under the finger: %.0f m" % m.ground_at(from).distance_to(held))
+	await finger(from, false)
+	await aim(Tutor.RING)
+	ok(await step.call(1), "1 the view moves")
+	await tap_at.call(m.hud.cards[0].get_global_rect().get_center())
+	ok(await step.call(2), "2 a card picks")
+	await tap_at.call(on.call(Tutor.RING))
+	ok(await step.call(3), "3 a tap sends it")
+	await tap_at.call(m.hud._buttons["pause"].get_global_rect().get_center())
+	ok(await step.call(4), "4 it arrives")
+	m._drop()
+	await wait(4)
+	await tap_at.call(m.hud._buttons["add"].get_global_rect().get_center())
+	for i in 2:
+		await tap_at.call(m.hud.cards[i].get_global_rect().get_center())
+	ok(await step.call(5), "5 Group picks both: %s" % [m.selected])
+	ok(not m.add_lock, "and Group is off for the next step")
+	await aim(Tutor.RING_2)
+	var a: Vector2 = on.call(Tutor.RING_2 + Vector2(-90, 0))
+	await finger(a, true)
+	ok(await until(func(): return m._placing, 200), "a finger that rests starts the line")
+	var b: Vector2 = on.call(Tutor.RING_2 + Vector2(110, 0))
+	await slide(a, b)
+	await finger(b, false)
+	m.paused = false
+	ok(await step.call(6), "6 the line is drawn")
+	await aim(m.battle.unit(Tutor.FOE).pos)
+	await tap_at.call(on.call(m.battle.unit(Tutor.FOE).pos))
+	ok(m.battle.unit(0).order == Regiment.Order.ATTACK, "7 a tap attacks")
+	await shot("t7")
+	m._menu_choice("title")
+
+
+func _map_lesson() -> void:
+	Settings.helper = true
+	Settings.told = []
+	SaveGame.clear(SaveGame.CAMPAIGN_PATH)
+	m._menu_choice("lesson:map")
+	await wait(6)
+	var t = m.tutor
+	ok(m.map.visible and t.part == "map", "the second lesson opens the map")
+	await until(func(): return t._rest <= 0.0)
+	await shot("m1")
+	await tap(JOY_BUTTON_RIGHT_SHOULDER)
+	await until(func(): return t.at >= 1 and t._rest <= 0.0)
+	ok(t.at == 1, "RB goes to the other army")
+	var a: CampaignArmy = m.map.army()
+	var free := Campaign.neighbors(a.at).filter(func(n): return m.campaign.can_march(a, n) == 1 and m.campaign.army_at(n) == null)
+	m.map.spot = free[0]
+	await until(func(): return t.at >= 2 and t._rest <= 0.0)
+	ok(t.at == 2, "it points at a town")
+	await shot("m3")
+	await tap(JOY_BUTTON_A)
+	await until(func(): return t.at >= 3 and t._rest <= 0.0)
+	ok(t.at == 3, "it marches")
+	await tap(JOY_BUTTON_X)
+	await wait(30)
+	ok(m.hud.menu_open() and m.hud.back_choice == "primer:camp", "the camp explains itself first")
+	await shot("primer")
+	await tap(JOY_BUTTON_A)
+	await wait(30)
+	ok("camp" in Settings.told and m.hud.menu_open(), "and then it opens")
+	await tap(JOY_BUTTON_B)
+	await wait(4)
+	ok(await until(func(): return t.at >= 4 and t._rest <= 0.0), "the lesson goes on")
+	await tap(JOY_BUTTON_Y)
+	await _through_the_week(t, 5)
+	ok(t.at == 5, "a week goes by")
+	await wait(10)
+	ok(m.map._card.visible, "the helper joins in")
+	await shot("m6")
+	await tap(JOY_BUTTON_Y)
+	await _through_the_week(t, 99)
+	ok(t.over, "the second lesson ends")
+	await wait(70)
+	ok(not SaveGame.exists(SaveGame.CAMPAIGN_PATH), "nothing is saved yet")
+	m._menu_choice("lesson:keep")
+	await wait(6)
+	ok(SaveGame.exists(SaveGame.CAMPAIGN_PATH) and m.tutor == null, "the player can keep the war")
+	SaveGame.clear(SaveGame.CAMPAIGN_PATH)
+
+
+## Answers what comes up while the enemy moves.
+func _through_the_week(t, goal: int) -> void:
+	for i in 60:
+		if t.over or (t.at >= goal and t._rest <= 0.0):
+			return
+		if m.hud.menu_open():
+			if m.hud.back_choice.begins_with("primer:"):
+				m._menu_choice(m.hud.back_choice)
+			elif not m.campaign.pending.is_empty():
+				m._menu_choice("campaign:leave_it")
+			elif not m.campaign.event.is_empty():
+				m._menu_choice("campaign:answer:0")
+			else:
+				m._menu_choice("campaign:map")
+		await wait(40)
+
+
+## The helper in a real battle and on the map.
+func _helper() -> void:
+	SaveGame.clear()
+	SaveGame.clear(SaveGame.CAMPAIGN_PATH)
+	Settings.helper = true
+	Settings.told = Primer.PAGES.keys()
+	m._menu_choice("field:danube_1809:0")
+	m._glance = 1.0
+	await wait(60)
+	ok(m.tip.get("act", "") == "plays", "at the start it asks for a plan")
+	await shot("h1")
+	await axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	await tap(JOY_BUTTON_RIGHT_STICK)
+	await axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	await wait(4)
+	ok(m.hud.menu_open(), "LT and R3 follow the advice")
+	m.hud.close_menu()
+	var r: Regiment = m.battle.unit(0)
+	var o: Regiment = m.battle.unit(16)
+	o.pos = r.pos + Vector2(0, -260)
+	o.facing = PI * 0.5
+	m.battle.order_charge(o, r)
+	m.battle.ai.clear()
+	m.paused = false
+	ok(await until(func(): return m.tip.get("act", "") == "form", 600), "it sees the horse come")
+	m.paused = true
+	await wait(3)
+	await shot("h2")
+	await axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	await tap(JOY_BUTTON_RIGHT_STICK)
+	await axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	ok(r.next_form == Formations.Form.SQUARE, "one press forms the square")
+	Settings.helper = false
+	await wait(60)
+	ok(m.tip.is_empty() and not m.hud._card.visible, "turned off, it is silent")
+	Settings.helper = true
+	m._new_campaign("friant")
+	m._menu_choice("campaign:map")
+	await wait(10)
+	m.map._seen["orders"] = true
+	m.campaign.event = {}
+	await wait(10)
+	ok(m.map._card.visible, "the map has a card too")
+	await shot("h3")
+	var tip: Dictionary = m.map.tip
+	for i in 6:
+		if m.map.tip.what == "march":
+			break
+		await axis(JOY_AXIS_RIGHT_Y, 1.0)
+		await wait(20)
+		await axis(JOY_AXIS_RIGHT_Y, 0.0)
+		await wait(6)
+	ok(m.map.tip.what == "march", "it wants a march: " + m.map.tip.say)
+	tip = m.map.tip
+	await axis(JOY_AXIS_RIGHT_Y, 1.0)
+	await wait(20)
+	ok(m.map.spot == tip.town and m.campaign.armies[tip.army].at != tip.town, "one push shows the march, and holding it does no more")
+	await shot("h4")
+	await axis(JOY_AXIS_RIGHT_Y, 0.0)
+	await axis(JOY_AXIS_RIGHT_Y, 1.0)
+	await axis(JOY_AXIS_RIGHT_Y, 0.0)
+	await wait(6)
+	ok(m.campaign.armies[tip.army].at == tip.town or not m.campaign.pending.is_empty(), "the second gives the order")
+	SaveGame.clear(SaveGame.CAMPAIGN_PATH)
+
+
+## Settings on the pad, from the title and from a battle. And regiments at rest still answer at once.
 func _polish() -> void:
 	SaveGame.clear()
 	m._title()
 	await wait(4)
 	m._menu_choice("settings")
 	await wait(4)
+	await tap(JOY_BUTTON_A)
+	await wait(4)
+	ok(Settings.helper, "the first press turns the helper on")
+	await tap(JOY_BUTTON_A)
+	await wait(4)
+	ok(not Settings.helper, "and off again")
+	await tap(JOY_BUTTON_DPAD_DOWN)
 	var was := Settings.music
 	await tap(JOY_BUTTON_A)
 	await wait(4)
@@ -797,6 +1106,10 @@ func _map() -> void:
 
 func _go() -> void:
 	var only := OS.get_cmdline_user_args()
+	# The other parts test the game without its helper. The parts "lessons" and "helper" turn it on.
+	Settings.helper = false
+	Settings.taught = true
+	Settings.write()
 	if not only.is_empty() and only[0] != "battle":          # one part alone, such as austria
 		m = load("res://view/main.tscn").instantiate()
 		root.add_child(m)
@@ -924,5 +1237,9 @@ func _go() -> void:
 	await _frankfurt()
 	await _siege()
 	await _polish()
+	await _lessons()
+	await _touch_lesson()
+	await _map_lesson()
+	await _helper()
 	print("%d failed" % _failed)
 	quit(1 if _failed else 0)

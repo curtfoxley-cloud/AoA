@@ -28,6 +28,7 @@ var cries := [Temper.TIMES, Temper.TIMES]     # words of command left to each si
 var cry_next := [0.0, 0.0]    # when the next one can be given
 var start_men := [0, 0]
 var scenario := ""
+var drill := false            # a lesson: nobody wins or loses it
 ## What happened since the view last looked. Not saved.
 var events: Array = []
 var _touching := {}           # active melee pairs
@@ -1004,6 +1005,8 @@ func hold_left() -> float:
 
 
 func _check_victory() -> void:
+	if drill:
+		return
 	var f := strength(FRENCH)
 	var e := strength(ENEMY)
 	var f_left := f - break_point(FRENCH)
@@ -1040,15 +1043,18 @@ func to_dict() -> Dictionary:
 	var c := []
 	for a in ai:
 		c.append(a.to_dict())
-	return {"scenario": scenario, "player": player, "ticks": ticks, "winner": winner, "start_men": start_men.duplicate(), "cries": cries.duplicate(), "cry_next": cry_next.duplicate(), "held": held.duplicate(), "groups": groups.duplicate(true), "all_since": all_since,
+	return {"scenario": scenario, "drill": drill, "player": player, "ticks": ticks, "winner": winner, "start_men": start_men.duplicate(), "cries": cries.duplicate(), "cry_next": cry_next.duplicate(), "held": held.duplicate(), "groups": groups.duplicate(true), "all_since": all_since,
 		"rng_seed": rng.seed, "rng_state": rng.state, "touching": _touching.duplicate(), "units": u, "ai": c}
 
 
 static func from_dict(d: Dictionary) -> Battle:
 	var b := Battle.new()
 	b.scenario = d.scenario
+	b.drill = d.get("drill", false)
 	b.player = d.get("player", FRENCH)
 	b.terrain = Scenarios.terrain(d.scenario)
+	if b.drill:
+		b.terrain.keys = []       # a lesson has no flags
 	b.ticks = d.ticks
 	b.time = b.ticks * TICK
 	b.winner = d.winner

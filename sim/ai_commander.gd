@@ -134,6 +134,12 @@ func think() -> void:
 
 ## The nation's word of command. A word for the attack comes when the foot is close. A word for the defense comes under fire.
 func _cry() -> void:
+	if cry_fits():
+		battle.order_cry(side)
+		_note(-1, "cry " + Temper.CRIES[Temper.voice(battle, side)].name)
+
+
+func cry_fits() -> bool:
 	var w: Dictionary = Temper.CRIES[Temper.voice(battle, side)]
 	var strikes: bool = w.boons.get("steel", 1.0) > 1.05
 	var ready := 0
@@ -145,9 +151,7 @@ func _cry() -> void:
 			near = minf(near, r.pos.distance_to(t.pos))
 		if near < (170.0 if strikes else 130.0) and (posture == Posture.ATTACK or not strikes) and (strikes or battle.time - r.last_hit < 15.0):
 			ready += 1
-	if ready >= (1 if w.arms.size() == 1 else 3):
-		battle.order_cry(side)
-		_note(-1, "cry " + w.name)
+	return ready >= (1 if w.arms.size() == 1 else 3)
 
 
 func plan() -> void:

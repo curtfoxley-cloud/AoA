@@ -9,6 +9,12 @@ France fights Austria in 1809. Lead either side across the campaign map or in a 
 3. In Steam, choose Add a Non-Steam Game and pick the file.
 4. Return to Gaming Mode and start it. Use the Gamepad layout. Do not force Proton.
 
+## Learn to play
+
+- **Learn to play** on the title has two short lessons. The first is a small battle. The second shows the campaign map. The menu button skips a step or leaves the lesson.
+- The **helper** gives one piece of advice at a time and says why. In battle, hold LT and press R3 to follow it. On the map, push the right stick down. On a keyboard press J. On a touch screen tap the card.
+- The helper also explains each page the first time you open it. Turn it off in **Settings**.
+
 ## The campaign
 
 - Lead France, and you have two armies and three German divisions. Lead Austria, and you have five corps and the first move. One turn is a week.
@@ -105,9 +111,10 @@ You keep the chest of a free city. Open the **Bank** (RT, or G) and lend to Lond
 - You can rest two weeks once in each camp. More recruits arrive and wounded colonels heal. The Austrians grow stronger too.
 - You can leave a battle from the menu. It counts as a defeat, and it saves the men you still have.
 
-## Sound and picture
+## Settings
 
-- Open **Sound and picture** from the title, the map menu or a paused battle.
+- Open **Settings** from the title, the map menu or a paused battle.
+- **Helper** turns the advice on or off.
 - Music and guns each have four levels, from off to high.
 - **Automatic** draws the field with fewer points if your machine is slow. **Sharp** never does. **Fast** always does.
 

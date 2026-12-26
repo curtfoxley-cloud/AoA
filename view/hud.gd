@@ -18,6 +18,7 @@ var _bar: HBoxContainer
 var _cmds: HBoxContainer
 var _buttons := {}
 var _menu: PanelContainer
+var _card: TipCard             # the lesson, or the helper's advice
 var _menu_box: VBoxContainer
 var _feed: Array = []          # {text, col, until}
 var _news := 0.0
@@ -54,6 +55,10 @@ func setup(m: Node3D) -> void:
 		_live(b)
 		_cmds.add_child(b)
 		_buttons[c] = b
+	_card = TipCard.new()
+	_card.position = Vector2(10, 204)
+	_card.pressed.connect(func(): command.emit("advise"))
+	add_child(_card)
 	_menu = PanelContainer.new()
 	_menu.set_anchors_and_offsets_preset(PRESET_CENTER)
 	_menu.grow_horizontal = GROW_DIRECTION_BOTH
@@ -161,6 +166,8 @@ func jump(ids: Array) -> void:
 
 ## True where the bars at the bottom lie. A press that misses a button by a little must not send men there.
 func covers(p: Vector2) -> bool:
+	if _card.visible and _card.get_global_rect().has_point(p):
+		return true
 	return _bar.get_global_rect().grow(8.0).has_point(p) or _cmds.get_global_rect().grow(8.0).has_point(p)
 
 
@@ -751,10 +758,32 @@ func refresh() -> void:
 	_cmds.visible = not busy
 	for c in cards:
 		c.chosen = c.r.id in main.selected
+		c.modulate = Color(1.35, 1.2, 0.75) if not main.tip.is_empty() and c.r.id in main.tip.who else Color.WHITE
 		c.queue_redraw()
 	if not busy:
 		_refresh_buttons()
+	_refresh_card(busy)
 	queue_redraw()
+
+
+## The card on the left: a lesson, or one piece of advice and the press that follows it.
+func _refresh_card(busy: bool) -> void:
+	var t: Tutor = main.tutor
+	_card.visible = not busy and ((t != null and t.part == "battle" and not t.over) or (t == null and not main.tip.is_empty()))
+	if not _card.visible:
+		return
+	if t:
+		var w := t.words()
+		_card.put(w.head, w.say, w.why, "", Palette.FRANCE)
+		var b: Button = _buttons.get(t.button())
+		if b:
+			b.modulate = Color.WHITE.lerp(Color(1.5, 1.35, 0.8), 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.006))
+	else:
+		_card.put("Now!" if main.tip.sharp else "Advice", main.tip.say, main.tip.why, follow("advise"), Palette.BAD if main.tip.sharp else Color("4d5a2f"))
+
+
+func follow(action: String, what := "do it") -> String:
+	return "Tap here to %s" % what if main.input_kind == Controls.Kind.TOUCH else "%s  %s" % [Controls.prompt(action, main.input_kind), what.left(1).to_upper() + what.substr(1)]
 
 
 func _label(action: String, text: String) -> String:
@@ -765,6 +794,8 @@ func _label(action: String, text: String) -> String:
 func _refresh_buttons() -> void:
 	var sel: Array = main.selection()
 	var forms: Array = main.form_choices()
+	for k in ["form_1", "form_2", "form_3", "form_4", "charge", "speed", "add"]:
+		_buttons[k].modulate = Color.WHITE      # a lesson lights one of them up
 	for i in 4:
 		var b: Button = _buttons["form_%d" % (i + 1)]
 		b.visible = i < forms.size()
@@ -880,7 +911,7 @@ func _draw_marks() -> void:
 func _draw_top() -> void:
 	var b: Battle = main.battle
 	var w := 330.0
-	for s in 2:
+	for s in 0 if b.drill else 2:
 		var x := 10.0 if s == 0 else size.x - w - 10.0
 		draw_rect(Rect2(x, 8, w, 48), Color(Palette.PAPER, 0.94))
 		_text(Vector2(x + 10, 29), main.side_name(s), 20, Palette.INK)

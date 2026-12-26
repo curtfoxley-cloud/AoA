@@ -97,9 +97,19 @@ static func terrain(id: String) -> BattleTerrain:
 	return t
 
 
+## How full the Austrian ranks are in a single battle. The Austrians bring one battalion more, so full ranks would make them win.
+## Measured with tools/helper_balance.gd: with the computer on both sides, each army wins about half.
+const FAIR := {"danube_1809": 0.92, "piave_1809": 0.95, "laber_1809": 0.88}
+
+
 ## Sets up a battle on any field in LIST.
 static func start(id: String, rng_seed := 1, both_ai := false, player := 0) -> Battle:
-	return start_with(id, armies(id), rng_seed, both_ai, player)
+	var list := armies(id)
+	for r in list:
+		if r.side == 1 and FAIR.has(id):
+			r.men = roundi(r.men * float(OS.get_environment("FAIR") if OS.has_environment("FAIR") else FAIR[id]))
+			r.max_men = r.men
+	return start_with(id, list, rng_seed, both_ai, player)
 
 
 ## The same field with other regiments. The computer leads the side the player does not, or both.
