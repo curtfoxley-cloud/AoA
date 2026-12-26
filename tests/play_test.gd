@@ -360,6 +360,55 @@ func _frankfurt() -> void:
 	SaveGame.clear(SaveGame.CAMPAIGN_PATH)
 
 
+## A siege on the pad: LT opens it, the first choice is the safe one, and a storm ends it.
+func _siege() -> void:
+	SaveGame.clear(SaveGame.CAMPAIGN_PATH)
+	m._menu_choice("campaign:dutch")
+	m._menu_choice("campaign:map")
+	await wait(4)
+	var c: Campaign = m.campaign
+	c.event = {}
+	c.army_at("antwerp").at = "mons"
+	var a: CampaignArmy = c.army_at("breda")
+	m.map._pick(c.armies.find(a))
+	m.map.spot = "antwerp"
+	await wait(4)
+	ok(m.map._b.go.text.contains("Besiege"), "the button says that a march begins a siege")
+	await tap(JOY_BUTTON_A)
+	await wait(90)
+	ok(Siege.on(c, "antwerp") and c.owner["antwerp"] == 0, "A begins the siege, and the town still holds")
+	a.steps = 0
+	c.sieges["antwerp"].weeks = 1
+	m.map._pick(c.armies.find(a))
+	m.map.spot = "antwerp"
+	await wait(4)
+	await axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	await axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	await wait(4)
+	ok(m.hud.menu_open(), "LT opens the siege")
+	await tap(JOY_BUTTON_A)
+	ok(not m.hud.menu_open() and Siege.on(c, "antwerp"), "the first choice keeps digging")
+	c.walls["antwerp"] = 0.0
+	await wait(30)
+	ok(m.hud.menu_open(), "a garrison that will talk calls by itself")
+	await tap(JOY_BUTTON_B)
+	await wait(30)
+	ok(not m.hud.menu_open(), "and it calls once a week")
+	await axis(JOY_AXIS_TRIGGER_LEFT, 1.0)
+	await axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	await wait(4)
+	await tap(JOY_BUTTON_A)
+	ok(c.owner["antwerp"] == 1 and m.hud.menu_open(), "honors of war open the gates")
+	await wait(40)          # a new sheet ignores a press for a moment
+	await tap(JOY_BUTTON_A)
+	c.laurels = [["breda", "lost"]]
+	await wait(30)
+	ok(m.hud.menu_open(), "a lost fortress is told")
+	await wait(40)
+	await tap(JOY_BUTTON_A)
+	ok(not m.hud.menu_open(), "and the map comes back")
+
+
 func _fingers() -> void:
 	m.queue_free()
 	await wait()
@@ -701,11 +750,12 @@ func _map() -> void:
 
 func _go() -> void:
 	var only := OS.get_cmdline_user_args()
-	if not only.is_empty():          # one part alone: austria or republic
+	if not only.is_empty() and only[0] != "battle":          # one part alone, such as austria
 		m = load("res://view/main.tscn").instantiate()
 		root.add_child(m)
 		await wait(5)
 		await call("_" + only[0])
+		print("%d failed in %s" % [_failed, only[0]])
 		quit(1 if _failed else 0)
 		return
 	SaveGame.clear()
@@ -813,6 +863,10 @@ func _go() -> void:
 	await wait(20)
 	ok(m.battle.winner == 0 and m.hud.menu_open(), "victory shows the result")
 	ok(not SaveGame.exists(), "a finished battle leaves no save")
+	if not only.is_empty():
+		print("%d failed in battle" % _failed)
+		quit(1 if _failed else 0)
+		return
 	await _fingers()
 	await _war()
 	await _map()
@@ -821,5 +875,6 @@ func _go() -> void:
 	await _republic()
 	await _hesse()
 	await _frankfurt()
+	await _siege()
 	print("%d failed" % _failed)
 	quit(1 if _failed else 0)

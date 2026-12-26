@@ -368,7 +368,7 @@ static func block(c: Campaign, side: int, act: String) -> String:
 
 ## Dutch towns that can still be flooded.
 static func wet(c: Campaign) -> Array:
-	return WET.filter(func(t): return c.owner.get(t, -1) == 1 and not c.flooded.has(t) and not t in c.drowned)
+	return WET.filter(func(t): return c.owner.get(t, -1) == 1 and not c.flooded.has(t) and not t in c.drowned and not Siege.on(c, t))
 
 
 static func act(c: Campaign, side: int, what: String, town := "") -> bool:

@@ -36,6 +36,15 @@ France fights Austria in 1809. Lead either side across the campaign map or in a 
 | Build a depot | LT | Shift | Depot button |
 | End the week | Y | Space | End week button |
 
+## Sieges
+
+- Stars on the map are fortresses. More points mean stronger walls. A march there begins a siege.
+- Heavy guns come with the wagons. They break the walls. Without wagons you must wait for hunger.
+- Stay with your army and press **LT** (**Siege** on a touch screen). You can wait, offer terms or storm. Each choice shows its price.
+- A garrison that is ready to talk calls you by itself. Honors of war end the siege at once. A demand for prisoners can fail.
+- The enemy can march to the relief of a town. Then you fight in the siege lines, and the garrison joins in.
+- Broken walls take weeks to mend.
+
 ## What each nation is like
 
 Every nation you lead has one gauge that no other nation has. Press the right stick up on the map (R on a keyboard, or tap the button).
@@ -61,7 +70,7 @@ Choose New campaign, and then The Dutch Republic, 1747. The map works the same w
 
 You are William, regent of a poor state with ten fine regiments. Open **Contracts** (RT, or G) and rent them out to London, The Hague, Vienna or Versailles. You lead what stays with you as one corps. The allied armies march by themselves.
 
-- You win with 500,000 thalers in the chest and 65 men in 100 still under arms, whoever wins the war.
+- You win with 560,000 thalers in the chest and 65 men in 100 still under arms, whoever wins the war.
 - Every dead man costs patience at home. At 0 you have lost.
 - Ask a third more, and the envoy may walk out for two weeks.
 - Versailles pays best. If the secret comes out, London stops its subsidy.

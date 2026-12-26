@@ -9,7 +9,7 @@ const L := 1
 const H := 2
 const C := 3
 const G := 4
-const SIZE := [1.08, 0.95]      # The French came with more men. Set from tools/campaign_balance.gd.
+const SIZE := [1.11, 0.95]      # The French came with more men. Set from tools/campaign_balance.gd.
 
 const ALONE := 1.10
 const WATCHED := 1.22          # the allies while Frankfurt looks on, with nobody to rent them regiments

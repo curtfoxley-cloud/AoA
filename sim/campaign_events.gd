@@ -342,12 +342,19 @@ const LIST := {
 }
 
 
+static var _books := {}
+
+
 ## The events of the war on the table.
 static func book() -> Dictionary:
-	return {"1809": LIST, "1747": Events1747.LIST, "1757": Events1757.LIST}[Wars.id]
+	if not _books.has(Wars.id):
+		_books[Wars.id] = {"1809": LIST, "1747": Events1747.LIST, "1757": Events1757.LIST}[Wars.id].merged(EventsSiege.LIST)
+	return _books[Wars.id]
 
 
 static func _can(c: Campaign, id: String) -> int:
+	if EventsSiege.LIST.has(id):
+		return EventsSiege.can(c, id)
 	if book()[id].get("side", 0) != c.player:
 		return -1
 	if book()[id].get("lead", "") != c.lead:
@@ -565,6 +572,8 @@ static func text(c: Campaign) -> String:
 	match e.get("names", ""):
 		"general":
 			return e.text % a.general.name
+		"siege":
+			return e.text % EventsSiege.place(c)
 		"town":
 			return e.text % Campaign.TOWNS[a.at].name
 		"army":
@@ -717,6 +726,8 @@ static func apply(c: Campaign, fx: Dictionary, a: CampaignArmy, reg := "") -> St
 				said.append("The purse %s %d,000 guilders." % ["gains" if v > 0 else "loses", absi(v)])
 			"hessians", "british", "truth":
 				said.append(Events1747.apply(c, k, v))
+			"walls", "stores", "yield", "near":
+				said.append(EventsSiege.apply(c, k, v, a))
 			"accord", "king", "king_word":
 				said.append(Events1757.apply(c, k, v))
 			"credit":

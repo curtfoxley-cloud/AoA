@@ -16,7 +16,7 @@ A campaign has a `player`: 0 for France, 1 for Austria. So has a battle. The rul
 ## Balance
 
 Two rules exist only in this campaign:
-- **Napoleon arrives** in the second week (`ARRIVES`). France gains 10 will, and each French army gains 900 recruits.
+- **Napoleon arrives** in the second week (`ARRIVES`). France gains 6 will, and each French army gains 550 recruits.
 - **A blow counts for less** (`STEADY`). A lost battle or town costs France 45% of the usual will, and Austria 75%. Without this, five corps that move first ended most campaigns within six weeks.
 
 Computer against computer, 240 campaigns each:

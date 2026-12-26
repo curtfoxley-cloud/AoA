@@ -2,6 +2,7 @@ extends Node3D
 ## Runs the battle clock, the camera, and the player's orders.
 
 const AUTOSAVE_EVERY := 20.0
+const FORTRESS := "Stars are fortresses. A march there begins a siege. Heavy guns come with the wagons and break the walls. Then offer terms, or storm. The enemy may march to its relief."
 const HELP := [
 	["Do this", "Controller", "Keyboard and mouse"],
 	["Move the view", "Left stick", "W A S D"],
@@ -547,6 +548,7 @@ func _prussian_rules() -> void:
 		"There is no attack button. To attack, march into an enemy army. To hold a town, leave an army there.",
 		"Signs on the map show heights, mountain valleys and river crossings. The army that holds the town gets that ground in the battle. An Austrian army that is left alone digs in.",
 		"Wagons use only your own towns, up to four roads from a depot. Without wagons an army gets no recruits, loses men each week and fights with low morale.",
+		FORTRESS,
 		"The army with the crown has the King. It fights better. A victory under his eyes is worth more, and a defeat costs more. Open Drill to send him to another army.",
 		"Drill is the edge of your army. Battles use it up, and quiet weeks bring it back.",
 		"The four courts of the coalition agree more when they win. When they quarrel, the French and the Army of the Empire stay in camp.",
@@ -573,6 +575,8 @@ func _map_wants(what: String) -> void:
 			_save_campaign()
 		"camp":
 			_camp()
+		"siege":
+			_siege_sheet(map.army().at)
 		"reforms":
 			hud.open_reforms(campaign)
 		"orders":
@@ -627,7 +631,7 @@ func _order_sheet(id: String) -> void:
 		if late:
 			lines.append("You broke your word once. The reward still waits.")
 		for how in 2:
-			var due := campaign.week + Orders.weeks(id, how)
+			var due := campaign.week + campaign.order_weeks(id, how)
 			c.append(["campaign:answer_order:%s:%d" % [id, how], ["Obey", "Promise it sooner"][how],
 				"By %s. Kept, %s gains %d will. Broken, it loses %d." % [campaign.date(due).trim_suffix(" %d" % Wars.now.year), _land(), Orders.KEPT[how], Orders.BROKEN[how]]])
 		c.append(["campaign:answer_order:%s:2" % id, "Refuse", "%s loses %d will. No reward, but the next order opens." % [_land(), Orders.REFUSE]])
@@ -851,7 +855,10 @@ func _loan_sheet() -> void:
 func _laurels() -> void:
 	var l: Array = campaign.laurels.pop_front()
 	_save_campaign()
-	if l[1] == "letter":
+	if l[1] == "lost":
+		hud.open_menu("%s has fallen" % Campaign.TOWNS[l[0]].name, ["The governor held as long as he could. This morning the enemy marched in, and the keys were handed over on a cushion.", "The walls are broken. If you come back soon, they will not hold for long."], [["campaign:map", "To the map"]], [], 0.4)
+		sound.play("alarm")
+	elif l[1] == "letter":
 		var r: Dictionary = Reforms.LIST[l[0]]
 		hud.open_menu("A letter from the camp", [r.letter, "%s: drilled. %s" % [r.name, r.gain]], [["campaign:map", "To the map"]], [], 0.4)
 		sound.play("tap")
@@ -888,6 +895,79 @@ func _reform_sheet(id: String) -> void:
 	hud.back_choice = "campaign:reforms:" + id
 
 
+## The siege of one town: how it stands, and what can be done this week.
+func _siege_sheet(t: String, word := "") -> void:
+	var a := Siege.army(campaign, t)
+	var s: Dictionary = campaign.sieges[t]
+	var name: String = Campaign.TOWNS[t].name
+	var walls := Siege.walls(campaign, t)
+	var guns := Siege.has_guns(campaign, t)
+	var lines := []
+	if word != "":
+		lines.append(word)
+	lines.append("%s. The walls stand at %d of 100, and there is bread for %d week%s. %s" % [Siege.NAMES[Siege.level(t)], roundi(walls * 100.0), s.food, "" if s.food == 1 else "s",
+		"Your heavy guns are in place." if guns else "No wagons reach you, so you have no heavy guns."])
+	var c := []
+	var left := Siege.weeks_left(campaign, a, t)
+	if Siege.yields(campaign, t):
+		c.append(["campaign:siege:honors:" + t, "Grant the honors of war", "The town is yours now. A quarter of the garrison joins the nearest enemy army."])
+	if Siege.can_demand(campaign, t):
+		c.append(["campaign:siege:demand:" + t, "Demand that they become prisoners", "%d in 100 say yes. It costs the enemy %d more will. If they refuse, the siege goes on." % [roundi(Siege.CAPTIVE * 100.0), 2 * Siege.level(t)]])
+	if Siege.can_storm(campaign, t):
+		var p := Siege.price(campaign, t)
+		c.append(["campaign:siege:storm:" + t, "Storm the walls", "%d in 100. It costs about %d men, and the army's week." % [roundi(Siege.chance(campaign, a, t) * 100.0), roundi(a.men() * p / 10.0) * 10]])
+	# A storm is never the first thing under the thumb.
+	c.insert(1 if Siege.yields(campaign, t) else 0, ["campaign:map", "Keep digging" if guns else "Let them starve", "Nothing changes. They have not agreed to anything yet." if left == 0 else "They should take terms in about %d week%s, if the army stays." % [left, "" if left == 1 else "s"]])
+	hud.open_menu("The siege of %s" % name, lines, c, [], 0.3, true)
+	hud.back_choice = "campaign:map"
+
+
+func _siege_choice(what: String, t: String) -> void:
+	if what in ["let", "spare"]:
+		var said := Siege.sack(campaign, int(t), what == "let")
+		_after_siege("The town after the storm", said)
+		return
+	if not Siege.on(campaign, t):
+		_to_map()
+		return
+	var name: String = Campaign.TOWNS[t].name
+	match what:
+		"honors":
+			_after_siege("%s has fallen" % name, Siege.honors(campaign, t))
+		"demand":
+			var said := Siege.demand(campaign, t)
+			if campaign.owner[t] == campaign.player:
+				_after_siege("%s has fallen" % name, said)
+			else:
+				sound.play("drop")
+				_save_campaign()
+				_siege_sheet(t, said)
+		"storm":
+			var r := Siege.storm(campaign, t)
+			if r.is_empty():
+				_to_map()
+			elif r.won:
+				sound.play("order")
+				_save_campaign()
+				map._color()
+				hud.open_menu("%s is stormed" % name, ["Your men are over the walls. The storm cost %d of them. Now they stand in the streets, and they want what soldiers want after a storm." % r.lost],
+					[["campaign:siege:spare:%d" % r.army, "Hold them back", "%s gains 3 will. The men learn nothing good from it." % _land()],
+					["campaign:siege:let:%d" % r.army, "Give them the town", "140 recruits come for the plunder. The enemy is furious and gains 5 will."]], [], 0.6, true)
+			else:
+				_after_siege("The storm has failed", "The ladders were too short and the ditch was too deep. %d men did not come back. %s loses 3 will." % [r.lost, _land()], "alarm")
+
+
+func _after_siege(title: String, said: String, noise := "order") -> void:
+	sound.play(noise)
+	_save_campaign()
+	map._color()
+	if campaign.result() >= 0:
+		_map_wants("over")
+		return
+	hud.open_menu(title, [said], [["campaign:map", "To the map"]], [], 0.4)
+	hud.back_choice = "campaign:map"
+
+
 func _battle_menu() -> void:
 	var att := campaign.attacker()
 	var def := campaign.defender()
@@ -914,6 +994,8 @@ func _battle_menu() -> void:
 		lines.append("The wagons hold %d,000 gulden for %s. If you lose, or leave them, the silver is gone." % [t.sum, Banker.COURTS[t.court].name])
 	var g := campaign.ground()
 	lines.append("The ground: %s. %s" % [CampaignMap.capital(g.place), Ground.meaning(g.kind, ours == def)])
+	if Siege.of(campaign, def) == campaign.pending.at:
+		lines.append("The siege: this battle decides it. The garrison will fall on %s back." % ("your" if ours == def else "the enemy's"))
 	lines.append("History: " + History.place(campaign.pending.at).short)
 	c.append(["campaign:history:" + campaign.pending.at, "What happened here"])
 	if ours == def and campaign.leads(ours) and not campaign.can_fall_back():
@@ -1016,6 +1098,8 @@ func _campaign_choice(part: PackedStringArray) -> void:
 			var back := ["campaign:fight_menu", "Back"] if not campaign.pending.is_empty() else ["campaign:map", "To the map" if t == "" else "Back to the map"]
 			var page: Dictionary = {"": History.war(), "hk": History1747.KASSEL, "ff": History1747.FRANKFURT}[campaign.lead] if t == "" else History.place(t)
 			hud.open_history(page.title if t == "" else Campaign.TOWNS[t].name.trim_prefix("To "), page, back, [], t)
+		"siege":
+			_siege_choice(part[2], part[3])
 		"fight_menu":
 			_battle_menu()
 		"rules":
@@ -1038,6 +1122,7 @@ func _campaign_choice(part: PackedStringArray) -> void:
 				"Ground matters. Signs on the map show heights, mountain valleys and river crossings. The army that holds the town gets that ground in the battle. Before you march, compare: is it better to attack, or to stay and let them come?",
 				"Wagons use only your own towns, up to four roads from a depot. Without wagons an army gets no recruits, loses men each week and fights with low morale.",
 				"An army that stays put can build a depot, if wagons already reach the town. This takes the week.",
+				FORTRESS,
 				"A beaten army falls back along an open road. If every road is closed, it loses half its men.",
 				"Reforms change how your regiments fight. A decree costs will and takes weeks. Then each army must stay a week in a town with supplies to drill it.",
 				"The Emperor %s sends orders. Each one earns a lasting reward and opens the next. Promise a date if you dare, or refuse and pay." % ["Napoleon", "Francis"][campaign.player],
@@ -1380,6 +1465,7 @@ func _dutch_rules() -> void:
 		"There is no attack button. To attack, march into an enemy army. To hold a town, leave an army there.",
 		"Signs on the map show heights and river crossings. The army that holds the town gets that ground in the battle.",
 		"Wagons use only your own towns, up to four roads from a depot. Without wagons an army gets no recruits, loses men each week and fights with low morale.",
+		FORTRESS,
 		"The Purse buys men and time. Hired regiments join an army for %d weeks. Pay them, or they go home. Loans come back in parts, week by week." % Purse.TERM,
 		"Every town you lose sends its taxes to the French. Rotterdam and Middelburg pay most.",
 		"Reforms change how your regiments fight. A decree costs will and takes weeks. Then each army must stay a week in a town with supplies to drill it.",

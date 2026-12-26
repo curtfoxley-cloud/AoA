@@ -1003,7 +1003,7 @@ func test_campaign_battle_writes_back_to_both_armies() -> void:
 	b.concede(1)
 	var before := foe.regiments[0].men as int
 	var r := c.resolve(b)
-	ok(r.winner == 0 and a.at == "passau" and c.owner.passau == 0, "the winner takes the town")
+	ok(r.winner == 0 and a.at == "passau" and c.owner.passau == 1 and Siege.of(c, a) == "passau", "the winner lies down before the fortress")
 	ok(foe.regiments[0].men < before and foe.regiments[0].battles == 1, "Austrian losses last too")
 	ok(a.regiments[0].men < 600 and foe.at in ["linz", ""], "the loser falls back to its own side")
 
@@ -1040,7 +1040,7 @@ func test_campaign_only_one_army_in_a_town() -> void:
 			var at := c.armies.map(func(a): return a.at).filter(func(t): return t != "")
 			for t in at:
 				ok(at.count(t) == 1, "seed %d: one army in %s" % [s, t])
-				ok(c.owner[t] == c.army_at(t).side, "seed %d: an army holds the town it stands in" % s)
+				ok(c.owner[t] == c.army_at(t).side or Siege.of(c, c.army_at(t)) == t, "seed %d: an army holds the town it stands in" % s)
 			for a in c.armies:
 				for r in a.regiments:
 					ok(r.men >= 0 and r.men + r.draft <= r.full, "men stay within bounds")
@@ -2348,7 +2348,7 @@ func test_a_battle_of_1757() -> void:
 			ok(b.units[i].pos.distance_to(b.units[j].pos) > 25.0, "%s does not stand on %s" % [b.units[i].name, b.units[j].name])
 	b.concede(0)
 	var report: Dictionary = c.resolve(b)
-	ok(report.winner == 1 and c.owner.prague == 1, "Prague is taken")
+	ok(report.winner == 1 and c.owner.prague == 0 and Siege.of(c, a) == "prague", "the beaten army is gone, and Prague is besieged")
 	Campaign.use("1809")
 
 
@@ -2367,4 +2367,145 @@ func test_whole_wars_of_1757() -> void:
 			else:
 				c.end_week()
 		ok(c.result() >= 0 and c.ending().length() > 10, "the war ends with a story")
+	Campaign.use("1809")
+
+
+# --- Sieges -----------------------------------------------------------------
+
+## Schwerin's army before Olmütz, with wagons from Neisse.
+func _siege(weeks := 0) -> Campaign:
+	var c := _prussia()
+	for a in c.armies:
+		a.at = ""
+		a.away = 99
+	var a: CampaignArmy = c.armies[c.king]
+	a.away = 0
+	a.at = "neisse"
+	c.march(a, "olmutz")
+	for i in weeks:
+		Siege.week(c)
+		a.steps = 0
+	return c
+
+
+func test_a_fortress_does_not_fall_to_a_march() -> void:
+	var c := _siege()
+	var a: CampaignArmy = c.armies[c.king]
+	ok(a.at == "olmutz" and c.owner.olmutz == 0 and Siege.of(c, a) == "olmutz", "the army lies before the town, and the town keeps its owner")
+	ok(c.fed(a) and not c.wagons(1).has("olmutz"), "wagons feed the besiegers from the next town")
+	ok(Siege.weeks_left(c, a, "olmutz") >= 3, "a great fortress holds for weeks")
+	a.steps = 0
+	c.march(a, "neisse")
+	ok(c.sieges.is_empty(), "the siege ends when the army leaves")
+	var d := _prussia()
+	var b: CampaignArmy = d.armies[d.king]
+	d.march(b, "leitmeritz")
+	ok(d.owner.leitmeritz == 1 and d.sieges.is_empty(), "an open town falls at once")
+	Campaign.use("1809")
+
+
+func test_guns_need_wagons() -> void:
+	var c := _siege(3)
+	var fast := Siege.walls(c, "olmutz")
+	var d := _siege()
+	d.cut = {"neisse": 9, "glatz": 9}
+	for i in 3:
+		Siege.week(d)
+	ok(fast < 0.6 and Siege.walls(d, "olmutz") > fast + 0.2, "without wagons the walls stand longer: %.2f, %.2f" % [fast, Siege.walls(d, "olmutz")])
+	ok(d.sieges.olmutz.food == Siege.FOOD[3] - 3, "hunger does not need guns")
+	Campaign.use("1809")
+
+
+func test_terms_and_prisoners() -> void:
+	var c := _siege(1)
+	ok(not Siege.yields(c, "olmutz") and Siege.honors(c, "olmutz") == "", "strong walls take no terms")
+	c.walls.olmutz = 0.4
+	ok(Siege.yields(c, "olmutz") and not Siege.can_demand(c, "olmutz"), "weak walls take the honors of war, but nobody becomes a prisoner")
+	var will: float = c.will[0]
+	ok(Siege.honors(c, "olmutz") != "" and c.owner.olmutz == 1 and c.sieges.is_empty(), "the gates open")
+	ok(c.will[0] < will and Siege.walls(c, "olmutz") < 1.0, "the loss hurts, and the walls stay broken")
+	c._lay_out()
+	var no := 0
+	for s in 20:
+		var d := _siege(1)
+		d.rng.seed = s
+		d.walls.olmutz = 0.0
+		Siege.demand(d, "olmutz")
+		if d.owner.olmutz == 0:
+			no += 1
+			ok(not Siege.can_demand(d, "olmutz"), "a governor answers once a week")
+	ok(no > 2 and no < 18, "some governors say no: %d of 20" % no)
+	Campaign.use("1809")
+
+
+func test_a_storm_costs_men() -> void:
+	var c := _siege(1)
+	var a: CampaignArmy = c.armies[c.king]
+	var whole := Siege.chance(c, a, "olmutz")
+	var dear := Siege.price(c, "olmutz")
+	c.walls.olmutz = 0.0
+	ok(Siege.chance(c, a, "olmutz") > whole + 0.2 and Siege.price(c, "olmutz") < dear, "a breach makes a storm easier and cheaper")
+	var men := a.men()
+	var r := Siege.storm(c, "olmutz")
+	ok(r.lost > 0 and a.men() == men - r.lost and a.steps == 2, "the storm costs men and the week")
+	ok(r.won == (c.owner.olmutz == 1), "the town falls only if the storm works")
+	ok(Siege.storm(c, "olmutz").is_empty(), "no second storm this week")
+	for let in [true, false]:
+		ok(Siege.sack(c, c.king, let) != "", "the men get the town or they do not")
+	Campaign.use("1809")
+
+
+func test_relief_ends_a_siege() -> void:
+	var c := _siege(1)
+	var a: CampaignArmy = c.armies[c.king]
+	var foe: CampaignArmy = c.armies[0]
+	foe.away = 0
+	foe.at = "koniggratz"
+	foe.steps = 0
+	c.foes_move = true
+	ok(c.march(foe, "olmutz") == "battle" and c.ground().kind in ["open", "river"], "the relief attacks the siege lines")
+	var with := c.pending_odds()
+	c.sieges.clear()
+	ok(with > c.pending_odds(), "the garrison helps its friends")
+	c.sieges["olmutz"] = {"army": c.king, "weeks": 1, "food": 5, "asked": -1}
+	var b := c.open_battle()
+	b.concede(1)
+	c.resolve(b)
+	ok(foe.at == "olmutz" and c.owner.olmutz == 0 and c.sieges.is_empty() and a.at != "olmutz", "the town is free")
+	Campaign.use("1809")
+
+
+func test_walls_mend_and_sieges_are_saved() -> void:
+	var c := _siege(3)
+	var d := Campaign.from_dict(c.to_dict())
+	ok(d.sieges == c.sieges and d.walls == c.walls and Siege.of(d, d.armies[d.king]) == "olmutz", "a siege survives a save")
+	var old := c.to_dict()
+	old.erase("sieges")
+	old.erase("walls")
+	ok(Campaign.from_dict(old).sieges.is_empty(), "a save from before sieges loads")
+	c.sieges.clear()
+	var low := Siege.walls(c, "olmutz")
+	c.armies[c.king].at = "neisse"
+	for i in 9:
+		Siege.week(c)
+	ok(low < 1.0 and Siege.walls(c, "olmutz") == 1.0, "walls are mended in quiet weeks")
+	Campaign.use("1809")
+
+
+func test_siege_events() -> void:
+	for id in EventsSiege.LIST:
+		for i in EventsSiege.LIST[id].choices.size():
+			var c := _siege(1)
+			if EventsSiege.LIST[id].ours:
+				c.sieges.clear()
+				c.armies[c.king].at = "berlin"
+				c.armies[0].at = "breslau"
+				c.sieges["breslau"] = {"army": 0, "weeks": 1, "food": 5, "asked": -1}
+			ok(EventsSiege.can(c, id) >= 0, id + " can happen")
+			c.event = {"id": id, "army": EventsSiege.can(c, id), "reg": ""}
+			ok(not "%s" in CampaignEvents.text(c) and EventsSiege.place(c) != "the town", id + " names its town")
+			CampaignEvents.answer(c, i)
+			ok(c.event.is_empty(), id + " takes its answer")
+			if id == "sg_button" and i == 1:
+				ok(c.owner.breslau == 0, "the governor saves the garrison and gives up the town")
 	Campaign.use("1809")
